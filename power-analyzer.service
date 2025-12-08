@@ -1,0 +1,14 @@
+[Unit]
+Description=Weaving the Web Power Analyzer
+After=network.target postgresql.service
+
+[Service]
+Type=simple
+User=pi
+WorkingDirectory=/home/pi/weaving-the-web-analyzer
+ExecStart=/usr/bin/node server.js
+Restart=on-failure
+Environment=PORT=3000
+
+[Install]
+WantedBy=multi-user.target
