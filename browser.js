@@ -1,0 +1,62 @@
+const puppeteer = require('puppeteer');
+
+/**
+ * Runs the browser test.
+ * @param {string} url - The URL to test
+ * @param {object} options
+ * @param {number} options.duration - Duration in seconds to stay on page
+ * @param {number} options.iterations - Number of times to load the page
+ * @param {boolean} options.scroll - Whether to scroll the page
+ * @param {function} onLog - Callback for log messages
+ */
+async function runBrowserTest(url, options = {}, onLog = console.log) {
+  const duration = options.duration || 10;
+  const iterations = options.iterations || 1;
+  const scroll = options.scroll !== false;
+
+  onLog(`Starting browser test for ${url}. Iterations: ${iterations}, Duration: ${duration}s`);
+
+  const browser = await puppeteer.launch({
+    headless: false, // Do open the browser for us to see
+    args: [
+      '--start-fullscreen',
+      '--no-sandbox',
+      '--disable-setuid-sandbox',
+      '--disable-infobars'
+    ],
+    ignoreDefaultArgs: ['--enable-automation'],
+    defaultViewport: null
+  });
+
+  try {
+    const page = await browser.newPage();
+    await page.setCacheEnabled(false); // Disable caching
+    // Hide the cursor (we won't use it on the display)
+    await page.addStyleTag({ content: '* { cursor: none !important; }' });
+
+    for (let i = 0; i < iterations; i++) {
+      onLog(`Iteration ${i + 1}/${iterations}`);
+
+      // wait until the page is idle
+      await page.goto(url, { waitUntil: 'networkidle0' });
+
+      if (scroll) {
+        // Slowly scroll down the page to trigger any lazy loading
+        const startTime = Date.now();
+        while (Date.now() - startTime < duration * 1000) {
+          await page.evaluate(() => window.scrollBy(0, 50));
+          await new Promise(r => setTimeout(r, 100));
+        }
+      } else {
+        await new Promise(r => setTimeout(r, duration * 1000));
+      }
+    }
+  } catch (err) {
+    onLog(`Browser test error: ${err.message}`);
+    throw err;
+  } finally {
+    await browser.close();
+  }
+}
+
+module.exports = { runBrowserTest };

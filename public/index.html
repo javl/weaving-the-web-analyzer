@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Weaving the Web Analyzer</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+    <div class="container">
+        <h1>Weaving the Web Analyzer</h1>
+        <form id="testForm">
+            <div class="form-group">
+                <label for="url">Website URL</label>
+                <input type="text" id="url" name="url" placeholder="https://example.com" required>
+            </div>
+
+            <div class="form-group">
+                <label for="duration">Duration per Iteration (seconds)</label>
+                <input type="number" id="duration" name="duration" value="15" min="5" required>
+            </div>
+
+            <div class="form-group">
+                <label for="iterations">Iterations</label>
+                <input type="number" id="iterations" name="iterations" value="3" min="1" required>
+            </div>
+
+            <div class="form-group">
+                <label>
+                    <input type="checkbox" id="scroll" name="scroll" checked>
+                    Enable Auto-Scroll
+                </label>
+            </div>
+
+            <details>
+                <summary>Advanced Settings</summary>
+                <div class="form-group">
+                    <label for="i2c_bus">I2C Bus Number</label>
+                    <input type="number" id="i2c_bus" name="i2c_bus" value="1">
+                </div>
+                <div class="form-group">
+                    <label for="i2c_address">I2C Address (Decimal)</label>
+                    <input type="number" id="i2c_address" name="i2c_address" value="64">
+                </div>
+            </details>
+
+            <div style="display: flex; gap: 10px;">
+                <button type="submit" id="startBtn">Start Power Test</button>
+                <button type="button" id="baselineBtn" style="background: #7f8c8d;">Measure Baseline</button>
+            </div>
+        </form>
+
+        <div id="status"></div>
+    </div>
+
+    <script>
+        const form = document.getElementById('testForm');
+        const statusDiv = document.getElementById('status');
+        const startBtn = document.getElementById('startBtn');
+        const baselineBtn = document.getElementById('baselineBtn');
+
+        baselineBtn.addEventListener('click', () => {
+            document.getElementById('url').value = 'about:blank';
+            document.getElementById('duration').value = '10'; // 10s baseline
+            document.getElementById('iterations').value = '1';
+            document.getElementById('scroll').checked = false;
+            // Highlight that we are in baseline mode?
+            baselineBtn.textContent = "Settings populated for Baseline";
+            setTimeout(() => baselineBtn.textContent = "Measure Baseline", 2000);
+        });
+
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+
+            let url = document.getElementById('url').value;
+            if (!url.startsWith('http://') && !url.startsWith('https://')) {
+                url = 'https://' + url;
+            }
+
+            const formData = {
+                url,
+                duration: parseInt(document.getElementById('duration').value),
+                iterations: parseInt(document.getElementById('iterations').value),
+                scroll: document.getElementById('scroll').checked,
+                i2c_bus: parseInt(document.getElementById('i2c_bus').value),
+                i2c_address: parseInt(document.getElementById('i2c_address').value)
+            };
+
+            startBtn.disabled = true;
+            statusDiv.className = 'status loading';
+            statusDiv.style.display = 'block';
+            statusDiv.textContent = 'Initializing test...';
+
+            try {
+                // 1. Start Test
+                const response = await fetch('/api/start', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(formData)
+                });
+
+                const result = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(result.error || 'Failed to start test');
+                }
+
+                const testRunId = result.testRunId;
+                statusDiv.innerHTML = `Test Started (ID: ${testRunId})<br>`;
+
+                // 2. Listen for Updates
+                const evtSource = new EventSource(`/api/status/${testRunId}`);
+
+                evtSource.onmessage = (e) => {
+                    const msg = JSON.parse(e.data);
+
+                    if (msg.type === 'log') {
+                        statusDiv.innerHTML += `<div>${msg.data}</div>`;
+                        // Auto-scroll to bottom of status
+                        // statusDiv.scrollTop = statusDiv.scrollHeight;
+                    } else if (msg.type === 'done') {
+                        evtSource.close();
+                        statusDiv.className = 'status success';
+                        statusDiv.innerHTML += `<br><strong>Test Complete!</strong> Redirecting to results in 5 seconds `
+                        statusDiv.innerHTML += `(<a href="results.html?id=${testRunId}">Go now</a>)</strong>`;
+                        setTimeout(() => {
+                            window.location.href = `results.html?id=${testRunId}`;
+                        }, 5000);
+                    } else if (msg.type === 'error') {
+                        evtSource.close();
+                        statusDiv.className = 'status error';
+                        statusDiv.innerHTML += `<br/>Error: ${msg.data}`;
+                        startBtn.disabled = false;
+                    }
+                };
+
+                evtSource.onerror = (err) => {
+                    console.error("EventSource failed:", err);
+                    evtSource.close();
+                    // If we closed cleanly on 'done', this might trigger, but we handle 'done' explicitly.
+                    // If unexpected error:
+                    if (statusDiv.className !== 'status success') {
+                        statusDiv.className = 'status error';
+                        statusDiv.innerHTML += `<br/>Connection lost to server.`;
+                        startBtn.disabled = false;
+                    }
+                };
+
+            } catch (err) {
+                statusDiv.className = 'status error';
+                statusDiv.innerHTML += `<br/>Error: ${err.message}`;
+                startBtn.disabled = false;
+            }
+        });
+    </script>
+</body>
+
+</html>

@@ -1,0 +1,193 @@
+require('dotenv').config();
+const express = require('express');
+const cors = require('cors');
+const { spawn } = require('child_process');
+const path = require('path');
+const { pool, initDB } = require('./database');
+const { runBrowserTest } = require('./browser');
+
+const app = express();
+const PORT = process.env.PORT || 3000;
+
+app.use(cors());
+app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
+app.use(express.static('public'));
+
+const EventEmitter = require('events');
+const activeTests = new Map();
+
+// Initialize DB on start
+initDB();
+
+app.post('/api/start', async (req, res) => {
+  const { url, duration, iterations, scroll, i2c_bus, i2c_address } = req.body;
+
+  if (!url) {
+    return res.status(400).json({ error: 'URL is required' });
+  }
+
+  try {
+    const result = await pool.query(
+      'INSERT INTO test_runs (url, settings) VALUES ($1, $2) RETURNING id',
+      [url, { duration, iterations, scroll }]
+    );
+    const testRunId = result.rows[0].id;
+
+    const emitter = new EventEmitter();
+    activeTests.set(testRunId, emitter);
+
+    // Start background process
+    (async () => {
+      let logger = null;
+      let hasError = false; // Track error state
+
+      try {
+        emitter.emit('log', `Initializing test ID: ${testRunId}...`);
+
+        const loggerEnv = {
+          ...process.env,
+          TEST_RUN_ID: testRunId,
+          I2C_BUS: i2c_bus || '1',
+          I2C_ADDRESS: i2c_address || '64',
+          FAKE_SENSOR: process.env.FAKE_SENSOR
+        };
+
+        logger = spawn('node', ['logger.js'], {
+          env: loggerEnv,
+          cwd: __dirname,
+          stdio: ['ignore', 'pipe', 'pipe'] // Pipe output to capture logs
+        });
+
+        // Pipe logger output to client
+        // logger.stdout.on('data', (data) => {
+        //   console.log(`[Logger]: ${data}`);
+        // });
+
+        logger.on('error', (err) => {
+          console.error('Logger failed to start:', err);
+          emitter.emit('log', `Logger Error: ${err.message}`);
+          hasError = true;
+        });
+
+        emitter.emit('log', 'Power Logger started.');
+
+        try {
+          // Give logger a moment to start
+          await new Promise(r => setTimeout(r, 1000));
+
+          await runBrowserTest(url, { duration, iterations, scroll }, (msg) => {
+            console.log(`[Browser]: ${msg}`);
+            emitter.emit('log', msg);
+          });
+        } catch (err) {
+          console.error('Browser test failed:', err);
+          emitter.emit('log', `Browser Error: ${err.message}`);
+          hasError = true;
+        } finally {
+          // Stop logger
+          console.log('Stopping logger...');
+          emitter.emit('log', 'Stopping logger...');
+          if (logger) logger.kill('SIGINT');
+        }
+
+        if (hasError) {
+          emitter.emit('error', 'Test completed with errors. See logs above.');
+        } else {
+          emitter.emit('log', 'Test Complete.');
+          emitter.emit('done');
+        }
+
+      } catch (err) {
+        console.error(err);
+        emitter.emit('log', `Critical Error: ${err.message}`);
+        emitter.emit('error', err.message);
+      } finally {
+        // Wait a moment before cleaning up
+        setTimeout(() => activeTests.delete(testRunId), 60000);
+      }
+    })();
+
+    res.json({ success: true, testRunId });
+
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Internal Server Error' });
+  }
+});
+
+app.get('/api/status/:id', (req, res) => {
+  const { id } = req.params;
+  const emitter = activeTests.get(parseInt(id));
+
+  if (!emitter) {
+    // Either doesn't exist or expired
+    return res.status(404).end();
+  }
+
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.setHeader('Cache-Control', 'no-cache');
+  res.setHeader('Connection', 'keep-alive');
+
+  const send = (type, data) => {
+    res.write(`data: ${JSON.stringify({ type, data })}\n\n`);
+  };
+
+  const logHandler = (msg) => send('log', msg);
+  const doneHandler = () => {
+    send('done', 'Test Finished');
+    res.end();
+  };
+  const errorHandler = (err) => {
+    send('error', err);
+    res.end();
+  };
+
+  emitter.on('log', logHandler);
+  emitter.on('done', doneHandler);
+  emitter.on('error', errorHandler);
+
+  // Initial connection message
+  send('log', 'Connected to status stream...');
+
+  req.on('close', () => {
+    emitter.off('log', logHandler);
+    emitter.off('done', doneHandler);
+    emitter.off('error', errorHandler);
+  });
+});
+
+app.get('/api/runs', async (req, res) => {
+  try {
+    const result = await pool.query('SELECT * FROM test_runs ORDER BY start_time DESC LIMIT 20');
+    res.json(result.rows);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Internal Server Error' });
+  }
+});
+
+app.get('/api/results/:id', async (req, res) => {
+  const { id } = req.params;
+  try {
+    const runRes = await pool.query('SELECT * FROM test_runs WHERE id = $1', [id]);
+    if (runRes.rows.length === 0) return res.status(404).json({ error: 'Test run not found' });
+
+    const measurementsRes = await pool.query(
+      'SELECT * FROM measurements WHERE test_run_id = $1 ORDER BY timestamp ASC',
+      [id]
+    );
+
+    res.json({
+      run: runRes.rows[0],
+      measurements: measurementsRes.rows
+    });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Internal Server Error' });
+  }
+});
+
+app.listen(PORT, () => {
+  console.log(`Server running on http://localhost:${PORT}`);
+});

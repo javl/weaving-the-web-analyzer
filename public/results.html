@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Test Results</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+
+<body>
+    <div class="container">
+        <h1>Test Results</h1>
+        <div id="meta"></div>
+
+        <div class="comparison-controls"
+            style="margin: 20px 0; padding: 10px; background: #f8f9fa; border-radius: 4px;">
+            <label for="compareSelect">Compare with another run:</label>
+            <select id="compareSelect">
+                <option value="">Select a run...</option>
+            </select>
+        </div>
+
+        <div class="stats">
+            <div class="stat-item">
+                <div class="stat-value" id="avgPower">-</div>
+                <div>Avg Power (mW)</div>
+            </div>
+            <div class="stat-item">
+                <div class="stat-value" id="energy">-</div>
+                <div>Total Energy (mWh)</div>
+            </div>
+            <div class="stat-item">
+                <div class="stat-value" id="peakPower">-</div>
+                <div>Peak Power (mW)</div>
+            </div>
+            <div class="stat-item" id="overheadStats"
+                style="display:none; background: #ffeaa7; padding: 5px; border-radius: 4px;">
+                <div class="stat-value" id="overhead">-</div>
+                <div>Overhead (mW)</div>
+            </div>
+        </div>
+
+        <canvas id="powerChart"></canvas>
+        <br>
+        <button onclick="window.location.href='index.html'">Start New Test</button>
+    </div>
+
+    <script>
+        const urlParams = new URLSearchParams(window.location.search);
+        const currentTestId = urlParams.get('id');
+        let chart = null;
+        let currentRunData = null;
+
+        if (!currentTestId) {
+            document.getElementById('meta').textContent = 'No Test ID provided.';
+        } else {
+            initPage();
+        }
+
+        async function initPage() {
+            await Promise.all([
+                loadMainRun(currentTestId),
+                loadRunList()
+            ]);
+        }
+
+        async function loadMainRun(id) {
+            try {
+                const res = await fetch(`/api/results/${id}`);
+                const data = await res.json();
+                if (data.error) {
+                    alert(data.error);
+                    return;
+                }
+                currentRunData = data;
+                renderMeta(data.run);
+                renderStats(data.measurements);
+                renderChart([data]);
+            } catch (err) {
+                console.error(err);
+                alert('Failed to load data');
+            }
+        }
+
+        async function loadRunList() {
+            try {
+                const res = await fetch('/api/runs');
+                const runs = await res.json();
+                const select = document.getElementById('compareSelect');
+
+                runs.forEach(run => {
+                    if (run.id != currentTestId) {
+                        const option = document.createElement('option');
+                        option.value = run.id;
+                        option.textContent = `${new Date(run.start_time).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })} ${new Date(run.start_time).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })} - ${run.url}`;
+                        select.appendChild(option);
+                    }
+                });
+
+                select.addEventListener('change', async (e) => {
+                    const compareId = e.target.value;
+                    if (compareId) {
+                        await loadComparison(compareId);
+                    } else {
+                        renderChart([currentRunData]);
+                    }
+                });
+            } catch (err) {
+                console.error('Failed to load runs list', err);
+            }
+        }
+
+        async function loadComparison(id) {
+            try {
+                const res = await fetch(`/api/results/${id}`);
+                const data = await res.json();
+                renderChart([currentRunData, data]);
+
+                // Calculate Overhead
+                if (currentRunData.measurements.length && data.measurements.length) {
+                    const currentAvg = currentRunData.measurements.reduce((a, b) => a + b.power_mw, 0) / currentRunData.measurements.length;
+                    const compareAvg = data.measurements.reduce((a, b) => a + b.power_mw, 0) / data.measurements.length;
+
+                    const overhead = currentAvg - compareAvg;
+                    const overheadEl = document.getElementById('overhead');
+                    const overheadStats = document.getElementById('overheadStats');
+
+                    overheadEl.innerText = overhead.toFixed(2);
+                    overheadStats.style.display = 'block';
+
+                    if (overhead > 0) {
+                        overheadStats.style.background = '#ffeaa7';
+                        overheadEl.style.color = '#d35400';
+                    } else {
+                        overheadStats.style.background = '#d4edda';
+                        overheadEl.style.color = '#155724';
+                    }
+                }
+            } catch (err) {
+                console.error(err);
+                alert('Failed to load comparison data');
+            }
+        }
+
+        function renderMeta(run) {
+            document.getElementById('meta').innerHTML = `
+                <p><strong>URL:</strong> <a href="${run.url}" target="_blank">${run.url}</a></p>
+                <p><strong>Date:</strong> ${new Date(run.start_time).toLocaleString()}</p>
+                <p><strong>Settings:</strong> Duration: ${run.settings.duration}s, Iterations: ${run.settings.iterations}</p>
+            `;
+        }
+
+        function renderStats(measurements) {
+            if (measurements.length === 0) {
+                document.getElementById('avgPower').innerText = "No Data";
+                return;
+            }
+            const powers = measurements.map(m => m.power_mw);
+            const avgPower = powers.reduce((a, b) => a + b, 0) / powers.length;
+            const maxPower = Math.max(...powers);
+
+            const firstTime = new Date(measurements[0].timestamp).getTime();
+            const lastTime = new Date(measurements[measurements.length - 1].timestamp).getTime();
+            const durationHours = (lastTime - firstTime) / (1000 * 3600);
+            const energy = avgPower * durationHours;
+
+            document.getElementById('avgPower').innerText = avgPower.toFixed(2);
+            document.getElementById('peakPower').innerText = maxPower.toFixed(2);
+            document.getElementById('energy').innerText = energy.toFixed(4);
+        }
+
+        function renderChart(datasetsData) {
+            const ctx = document.getElementById('powerChart').getContext('2d');
+
+            if (chart) {
+                chart.destroy();
+            }
+
+            const chartDatasets = datasetsData.map((data, index) => {
+                const isMain = index === 0;
+                const measurements = data.measurements;
+                if (!measurements.length) return null;
+
+                const firstTime = new Date(measurements[0].timestamp).getTime();
+
+                // Align data to t=0
+                return {
+                    label: isMain ? 'Current Run (mW)' : `Run ${data.run.id} (${new Date(data.run.start_time).toLocaleTimeString()})`,
+                    data: measurements.map(m => ({
+                        x: (new Date(m.timestamp).getTime() - firstTime) / 1000,
+                        y: m.power_mw
+                    })),
+                    borderColor: isMain ? '#e74c3c' : '#3498db',
+                    backgroundColor: isMain ? 'rgba(231, 76, 60, 0.1)' : 'rgba(52, 152, 219, 0.1)',
+                    fill: isMain,
+                    tension: 0.4,
+                    pointRadius: 0
+                };
+            }).filter(d => d !== null);
+
+            chart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    datasets: chartDatasets
+                },
+                options: {
+                    responsive: true,
+                    interaction: {
+                        mode: 'index',
+                        intersect: false,
+                    },
+                    scales: {
+                        x: {
+                            type: 'linear',
+                            title: { display: true, text: 'Time (s)' }
+                        },
+                        y: {
+                            title: { display: true, text: 'Power (mW)' },
+                            beginAtZero: true
+                        }
+                    }
+                }
+            });
+        }
+    </script>
+</body>
+
+</html>
