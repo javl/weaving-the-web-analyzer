@@ -41,7 +41,8 @@ Follow these steps to set up the PostgreSQL database for this project:
 6. **Grant Privileges**:
    - Grant all privileges on the database to the user:
      ```sql
-     GRANT ALL PRIVILEGES ON DATABASE weaving_the_web TO web_user;
+     GRANT ALL ON DATABASE weaving_the_web TO web_user;
+     ALTER DATABASE weaving_the_web OWNER TO web_user;
      ```
 
 7. **Exit the PostgreSQL Shell**:
