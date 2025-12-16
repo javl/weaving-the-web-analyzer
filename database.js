@@ -16,9 +16,7 @@ if (!process.env.DATABASE_URL) {
 //     database: process.env.PGDATABASE || 'power_analyzer',
 //     port: process.env.PGPORT || 5432,
 //   };
-const config = {
-  connectionString: process.env.DATABASE_URL
-}
+const config = { connectionString: process.env.DATABASE_URL };
 
 const pool = new Pool(config);
 
