@@ -17,6 +17,8 @@
         <div class="comparison-controls"
             style="margin: 20px 0; padding: 10px; background: #f8f9fa; border-radius: 4px;">
             <label for="compareSelect">Compare with another run:</label>
+            <a href="#" onclick="selectAllRuns()">select all</a> - <a href="#" onclick="deselectAllRuns()">deselect all</a>
+            <div id="compareSelectCheckboxes"></div>
             <select id="compareSelect">
                 <option value="">Select a run...</option>
             </select>
@@ -52,11 +54,32 @@
         const currentTestId = urlParams.get('id');
         let chart = null;
         let currentRunData = null;
+        let renderCharts = [];
 
         if (!currentTestId) {
             document.getElementById('meta').textContent = 'No Test ID provided.';
         } else {
             initPage();
+        }
+
+        function selectAllRuns() {
+            const checkboxes = document.querySelectorAll('#compareSelectCheckboxes input[type="checkbox"]');
+            checkboxes.forEach(checkbox => {
+                if (!checkbox.checked) {
+                    checkbox.checked = true;
+                    checkbox.dispatchEvent(new Event('change'));
+                }
+            });
+        }
+
+        function deselectAllRuns() {
+            const checkboxes = document.querySelectorAll('#compareSelectCheckboxes input[type="checkbox"]');
+            checkboxes.forEach(checkbox => {
+                if (checkbox.checked) {
+                    checkbox.checked = false;
+                    checkbox.dispatchEvent(new Event('change'));
+                }
+            });
         }
 
         async function initPage() {
@@ -77,7 +100,8 @@
                 currentRunData = data;
                 renderMeta(data.run);
                 renderStats(data.measurements);
-                renderChart([data]);
+                renderCharts.push(data);
+                renderChart();
             } catch (err) {
                 console.error(err);
                 alert('Failed to load data');
@@ -89,6 +113,7 @@
                 const res = await fetch('/api/runs');
                 const runs = await res.json();
                 const select = document.getElementById('compareSelect');
+                const selectBoxes = document.getElementById('compareSelectCheckboxes');
 
                 runs.forEach(run => {
                     if (run.id != currentTestId) {
@@ -96,6 +121,33 @@
                         option.value = run.id;
                         option.textContent = `${new Date(run.start_time).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })} ${new Date(run.start_time).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })} - ${run.url}`;
                         select.appendChild(option);
+
+                        const choiceContainer = document.createElement('div');
+                        choiceContainer.classList.add('compare-choice');
+                        const checkbox = document.createElement('input');
+                        checkbox.type = 'checkbox';
+                        checkbox.value = run.id;
+                        checkbox.id = `compare-${run.id}`;
+                        choiceContainer.appendChild(checkbox);
+
+                        checkbox.onchange = async (e) => {
+                            const checked = e.target.checked;
+                            if (checked) {
+                                await addComparison(run.id);
+                            } else {
+                                removeComparison();
+                                renderCharts = [currentRunData]
+                                renderChart();
+                                document.getElementById('overheadStats').style.display = 'none';
+                            }
+                        };
+
+                        const label = document.createElement('label');
+                        label.htmlFor = `compare-${run.id}`;
+                        label.innerText = `${new Date(run.start_time).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })} ${new Date(run.start_time).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })} - ${run.url}`;
+                        choiceContainer.appendChild(label);
+                        selectBoxes.appendChild(choiceContainer);
+
                     }
                 });
 
@@ -104,7 +156,8 @@
                     if (compareId) {
                         await loadComparison(compareId);
                     } else {
-                        renderChart([currentRunData]);
+                        renderCharts = [currentRunData];
+                        renderChart();
                     }
                 });
             } catch (err) {
@@ -116,7 +169,41 @@
             try {
                 const res = await fetch(`/api/results/${id}`);
                 const data = await res.json();
-                renderChart([currentRunData, data]);
+                renderCharts.push(data);
+                renderChart();
+
+                // Calculate Overhead
+                if (currentRunData.measurements.length && data.measurements.length) {
+                    const currentAvg = currentRunData.measurements.reduce((a, b) => a + b.power_mw, 0) / currentRunData.measurements.length;
+                    const compareAvg = data.measurements.reduce((a, b) => a + b.power_mw, 0) / data.measurements.length;
+
+                    const overhead = currentAvg - compareAvg;
+                    const overheadEl = document.getElementById('overhead');
+                    const overheadStats = document.getElementById('overheadStats');
+
+                    overheadEl.innerText = overhead.toFixed(2);
+                    overheadStats.style.display = 'block';
+
+                    if (overhead > 0) {
+                        overheadStats.style.background = '#ffeaa7';
+                        overheadEl.style.color = '#d35400';
+                    } else {
+                        overheadStats.style.background = '#d4edda';
+                        overheadEl.style.color = '#155724';
+                    }
+                }
+            } catch (err) {
+                console.error(err);
+                alert('Failed to load comparison data');
+            }
+        }
+
+        async function addComparison(id) {
+            try {
+                const res = await fetch(`/api/results/${id}`);
+                const data = await res.json();
+                renderCharts.push(data);
+                renderChart();
 
                 // Calculate Overhead
                 if (currentRunData.measurements.length && data.measurements.length) {
@@ -171,14 +258,15 @@
             document.getElementById('energy').innerText = energy.toFixed(4);
         }
 
-        function renderChart(datasetsData) {
+        function renderChart() {
+
             const ctx = document.getElementById('powerChart').getContext('2d');
 
             if (chart) {
                 chart.destroy();
             }
 
-            const chartDatasets = datasetsData.map((data, index) => {
+            const chartDatasets = renderCharts.map((data, index) => {
                 const isMain = index === 0;
                 const measurements = data.measurements;
                 if (!measurements.length) return null;
