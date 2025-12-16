@@ -57,7 +57,15 @@ Follow these steps to set up the PostgreSQL database for this project:
 
 
 ## Setup Chrome
-Puppeteer and Chromium are used to run the page analysis. By default, Chromium will try to translate pages that are not in the system language, which will show a popup on the page.
+First, install Chrome for Puppeteer to use:
+
+```bash
+sudo apt install chromium-browser
+```
+Note: the version installed by `npx puppeteer browsers install chrome` is not compatible with Puppeteer on Raspberry Pi
+
+
+By default Chromium will try to translate pages that are not in the system language, which will show a popup on the page.
 
 To prevent this popup, log into the Raspberry Pi and open chromium manually (simply enter `chromium` on the terminal). Then, go to `Settings > Languages` and disable translations.
 
