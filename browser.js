@@ -17,6 +17,7 @@ async function runBrowserTest(url, options = {}, onLog = console.log) {
   onLog(`Starting browser test for ${url}. Iterations: ${iterations}, Duration: ${duration}s`);
 
   const browser = await puppeteer.launch({
+    executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium-browser',
     headless: false, // Do open the browser for us to see
     args: [
       '--start-fullscreen',
