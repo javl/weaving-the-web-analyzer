@@ -2,14 +2,21 @@ require('dotenv').config();
 const { Pool } = require('pg');
 
 // Get database url, or the separate connection parameters
-const config = process.env.DATABASE_URL
-  ? { connectionString: process.env.DATABASE_URL }
-  : {
-    user: process.env.PGUSER || 'postgres',
-    host: process.env.PGHOST || 'localhost',
-    database: process.env.PGDATABASE || 'power_analyzer',
-    port: process.env.PGPORT || 5432,
-  };
+
+if (!process.env.DATABASE_URL) {
+  console.error('Error: Database configuration is incomplete. Please set DATABASE_URL in .env');
+  process.exit(1);
+}
+
+// const config = process.env.DATABASE_URL
+//   ? { connectionString: process.env.DATABASE_URL }
+//   : {
+//     user: process.env.PGUSER || 'postgres',
+//     host: process.env.PGHOST || 'localhost',
+//     database: process.env.PGDATABASE || 'power_analyzer',
+//     port: process.env.PGPORT || 5432,
+//   };
+const config = process.env.DATABASE_URL;
 
 const pool = new Pool(config);
 
