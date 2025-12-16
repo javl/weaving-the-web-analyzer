@@ -6,7 +6,8 @@
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
     "server": "node server.js",
-    "overlay": "electron ./overlay.js"
+    "overlay": "electron ./overlay.js",
+    "all": "concurrently \"npm run server\" \"npm run overlay\""
   },
   "keywords": [],
   "author": "",
