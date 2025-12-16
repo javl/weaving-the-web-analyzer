@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Transparent Overlay</title>
+  <style>
+    body {
+      margin: 0;
+      background: rgba(0, 0, 0, 0); /* Fully transparent */
+      overflow: hidden;
+    }
+    canvas {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="overlay"></canvas>
+  <script>
+    const canvas = document.getElementById('overlay');
+    const ctx = canvas.getContext('2d');
+
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+
+    // Example: Draw a red rectangle
+    ctx.fillStyle = 'rgba(255, 0, 0, 0.5)'; // Semi-transparent red
+    ctx.fillRect(100, 100, 200, 200);
+  </script>
+</body>
+</html>
