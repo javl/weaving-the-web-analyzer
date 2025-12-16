@@ -1,5 +1,5 @@
 const { app, BrowserWindow } = require('electron');
-
+console.log('Starting overlay window...');
 let mainWindow;
 
 app.on('ready', () => {
@@ -13,6 +13,5 @@ app.on('ready', () => {
       nodeIntegration: true, // Allow Node.js integration
     },
   });
-
   mainWindow.loadFile('overlay.html'); // Load the HTML file
 });

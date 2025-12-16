@@ -3,11 +3,11 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Transparent Overlay</title>
+  <title></title>
   <style>
     body {
       margin: 0;
-      background: rgba(0, 0, 0, 0); /* Fully transparent */
+      background: rgba(0, 0, 0, 0.0); /* Fully transparent */
       overflow: hidden;
     }
     canvas {
@@ -17,20 +17,86 @@
       width: 100%;
       height: 100%;
     }
+
+    #info {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      color: white;
+      font-family: Arial, sans-serif;
+      font-size: 18px;
+      z-index: 10;
+    }
+
   </style>
 </head>
 <body>
+  <div id="info">info</div>
   <canvas id="overlay"></canvas>
   <script>
+    const maxPoints = 100;
+    const dataPoints = [];
     const canvas = document.getElementById('overlay');
     const ctx = canvas.getContext('2d');
 
     canvas.width = window.innerWidth;
     canvas.height = window.innerHeight;
 
-    // Example: Draw a red rectangle
-    ctx.fillStyle = 'rgba(255, 0, 0, 0.5)'; // Semi-transparent red
-    ctx.fillRect(100, 100, 200, 200);
+    // Function to draw sensor data
+    function drawSensorData(voltage, current, power) {
+      dataPoints.push(current);
+      if (dataPoints.length > maxPoints) {
+        dataPoints.shift();
+      }
+      ctx.clearRect(0, 0, canvas.width, canvas.height); // Clear the canvas
+
+      // ctx.fillStyle = 'rgba(0, 0, 0, 0.0)'; // Semi-transparent background
+      ctx.fillStyle = 'rgba(255, 0, 0, 0.0)'; // Semi-transparent background
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      ctx.fillStyle = 'white';
+      ctx.font = '24px Arial';
+      ctx.fillText(`Voltage: ${voltage.toFixed(2)} V`, 20, 40);
+      ctx.fillText(`Current: ${current.toFixed(2)} mA`, 20, 80);
+      ctx.fillText(`Power: ${power.toFixed(2)} mW`, 20, 120);
+
+      // Draw current graph
+      const graphHeight = 480;
+      const graphWidth = 800;
+      const graphX = 0;
+      const graphY = 0;
+      ctx.strokeStyle = 'lime';
+      ctx.beginPath();
+      dataPoints.forEach((point, index) => {
+        const x = graphX + (index / maxPoints) * graphWidth;
+        const y = graphY + graphHeight - (point / 1000) * graphHeight; // Scale current to fit graph
+        if (index === 0) {
+          ctx.moveTo(x, y);
+        } else {
+          ctx.lineTo(x, y);
+        }
+      });
+      ctx.stroke();
+    }
+
+    // Connect to the server via EventSource
+    const eventSource = new EventSource('http://localhost:3000/api/overlay');
+
+    eventSource.onmessage = (event) => {
+      const data = JSON.parse(event.data);
+      /*
+      document.getElementById('info').innerText =
+        `Voltage: ${data.voltage.toFixed(2)} V, ` +
+        `Current: ${data.current.toFixed(2)} mA, ` +
+        `Power: ${data.power.toFixed(2)} mW`;
+      */
+      drawSensorData(data.voltage, data.current, data.power);
+    };
+
+    eventSource.onerror = () => {
+      console.error('Error connecting to the overlay data stream.');
+      eventSource.close();
+    };
   </script>
 </body>
 </html>

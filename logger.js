@@ -1,5 +1,6 @@
 const { pool } = require('./database');
 const INA219 = require('./ina219');
+const EventEmitter = require('events');
 
 const TEST_RUN_ID = process.env.TEST_RUN_ID;
 const I2C_BUS = parseInt(process.env.I2C_BUS || '1', 10);
@@ -7,13 +8,10 @@ const I2C_ADDRESS = parseInt(process.env.I2C_ADDRESS || 0x40, 10);
 const INTERVAL_MS = parseInt(process.env.INTERVAL_MS || '100', 10);
 const FAKE_SENSOR = process.env.FAKE_SENSOR === 'true';
 
-if (!TEST_RUN_ID) {
-  console.error('TEST_RUN_ID environment variable is required');
-  process.exit(1);
-}
+const overlayEmitter = new EventEmitter(); // Event emitter for overlay updates
 
 class FakeINA219 {
-  // Class for a fake INA219 sensor so we can test without one
+  // Class for a fake INA219 sensor so we can test without a real sensor connected
   constructor() { }
   async connect() { console.log('Fake Sensor Connected'); }
   async close() { console.log('Fake Sensor Closed'); }
@@ -35,18 +33,24 @@ async function main() {
     await sensor.connect();
     console.log(`Sensor connected (Fake: ${FAKE_SENSOR})`);
 
+    let isTesting = false; // Flag to determine if a test is running
+
     const loop = setInterval(async () => {
       try {
         const voltage = await sensor.getBusVoltage_V();
         const current = await sensor.getCurrent_mA();
         const power = await sensor.getPower_mW();
 
-        // console.log(`V: ${voltage.toFixed(2)}V, I: ${current.toFixed(2)}mA, P: ${power.toFixed(2)}mW`);
+        // Emit data for overlay
+        overlayEmitter.emit('update', { voltage, current, power });
 
-        await pool.query(
-          'INSERT INTO measurements (test_run_id, voltage_v, current_ma, power_mw) VALUES ($1, $2, $3, $4)',
-          [TEST_RUN_ID, voltage, current, power]
-        );
+        // Save to database only if a test is running
+        if (isTesting && TEST_RUN_ID) {
+          await pool.query(
+            'INSERT INTO measurements (test_run_id, voltage_v, current_ma, power_mw) VALUES ($1, $2, $3, $4)',
+            [TEST_RUN_ID, voltage, current, power]
+          );
+        }
       } catch (err) {
         console.error('Error in measurement loop:', err);
       }
@@ -69,6 +73,17 @@ async function main() {
     process.on('SIGINT', cleanup);
     process.on('SIGTERM', cleanup);
 
+    // Listen for test start/stop events
+    overlayEmitter.on('startTest', () => {
+      isTesting = true;
+      console.log('Test started, saving data to database.');
+    });
+
+    overlayEmitter.on('stopTest', () => {
+      isTesting = false;
+      console.log('Test stopped, no longer saving data to database.');
+    });
+
   } catch (err) {
     console.error('Failed to start logger:', err);
     process.exit(1);
@@ -76,3 +91,5 @@ async function main() {
 }
 
 main();
+
+module.exports = overlayEmitter; // Export the emitter for use in the server

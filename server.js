@@ -5,6 +5,7 @@ const { spawn } = require('child_process');
 const path = require('path');
 const { pool, initDB } = require('./database');
 const { runBrowserTest } = require('./browser');
+const overlayEmitter = require('./logger');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -19,6 +20,24 @@ const activeTests = new Map();
 
 // Initialize DB on start
 initDB();
+
+// Serve overlay data via SSE
+app.get('/api/overlay', (req, res) => {
+  console.log('at /api/overlay endpoint');
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.setHeader('Cache-Control', 'no-cache');
+  res.setHeader('Connection', 'keep-alive');
+
+  const sendUpdate = (data) => {
+    res.write(`data: ${JSON.stringify(data)}\n\n`);
+  };
+
+  overlayEmitter.on('update', sendUpdate);
+
+  req.on('close', () => {
+    overlayEmitter.off('update', sendUpdate);
+  });
+});
 
 app.post('/api/start', async (req, res) => {
   const { url, duration, iterations, scroll, i2c_bus, i2c_address } = req.body;
@@ -53,24 +72,7 @@ app.post('/api/start', async (req, res) => {
           FAKE_SENSOR: process.env.FAKE_SENSOR
         };
 
-        logger = spawn('node', ['logger.js'], {
-          env: loggerEnv,
-          cwd: __dirname,
-          stdio: ['ignore', 'pipe', 'pipe'] // Pipe output to capture logs
-        });
-
-        // Pipe logger output to client
-        // logger.stdout.on('data', (data) => {
-        //   console.log(`[Logger]: ${data}`);
-        // });
-
-        logger.on('error', (err) => {
-          console.error('Logger failed to start:', err);
-          emitter.emit('log', `Logger Error: ${err.message}`);
-          hasError = true;
-        });
-
-        emitter.emit('log', 'Power Logger started.');
+        overlayEmitter.emit('startTest'); // Notify logger to start saving data
 
         try {
           // Give logger a moment to start
@@ -85,10 +87,10 @@ app.post('/api/start', async (req, res) => {
           emitter.emit('log', `Browser Error: ${err.message}`);
           hasError = true;
         } finally {
-          // Stop logger
+          // Notify logger to stop saving data
+          overlayEmitter.emit('stopTest');
           console.log('Stopping logger...');
           emitter.emit('log', 'Stopping logger...');
-          if (logger) logger.kill('SIGINT');
         }
 
         if (hasError) {
