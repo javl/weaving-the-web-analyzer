@@ -1,0 +1,62 @@
+## Setting Up the PostgreSQL Database
+
+Follow these steps to set up the PostgreSQL database for this project:
+
+1. **Install PostgreSQL**:
+   - On Debian-based systems (like Raspbian):
+     ```bash
+     sudo apt update
+     sudo apt install postgresql postgresql-contrib
+     ```
+
+2. **Start the PostgreSQL Service**:
+   - Ensure the PostgreSQL service is running:
+     ```bash
+     sudo systemctl start postgresql
+     sudo systemctl enable postgresql
+     ```
+
+3. **Access the PostgreSQL Command Line**:
+   - Switch to the `postgres` user:
+     ```bash
+     sudo -i -u postgres
+     ```
+   - Open the PostgreSQL shell:
+     ```bash
+     psql
+     ```
+
+4. **Create a New Database**:
+   - Run the following command to create a database:
+     ```sql
+     CREATE DATABASE weaving_the_web;
+     ```
+
+5. **Create a New User**:
+   - Create a user with a password:
+     ```sql
+     CREATE USER web_user WITH PASSWORD 'your_password';
+     ```
+
+6. **Grant Privileges**:
+   - Grant all privileges on the database to the user:
+     ```sql
+     GRANT ALL PRIVILEGES ON DATABASE weaving_the_web TO web_user;
+     ```
+
+7. **Exit the PostgreSQL Shell**:
+   - Type `\q` to exit.
+   - Type `exit` to return to your regular user.
+
+8. **Update the Project Configuration**:
+   - Rename or duplicate the `.env.example` file to `.env` and update the `DATABASE_URL` variable
+
+9.  **Test the Connection**:
+   - Run the project and ensure it connects to the database successfully.
+
+
+## Setup Chrome
+Puppeteer and Chromium are used to run the page analysis. By default, Chromium will try to translate pages that are not in the system language, which will show a popup on the page.
+
+To prevent this popup, log into the Raspberry Pi and open chromium manually (simply enter `chromium` on the terminal). Then, go to `Settings > Languages` and disable translations.
+
