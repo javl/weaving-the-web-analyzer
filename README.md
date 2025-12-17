@@ -69,3 +69,30 @@ By default Chromium will try to translate pages that are not in the system langu
 
 To prevent this popup, log into the Raspberry Pi and open chromium manually (simply enter `chromium` on the terminal). Then, go to `Settings > Languages` and disable translations.
 
+## Add to autostart:
+create a new service file:
+```bash
+sudo systemctl edit --force --full power-analyzer.service
+```
+and past the content for the existing power-analyzer.service:
+```
+[Unit]
+Description=Weaving the Web Power Analyzer
+After=network.target postgresql.service
+
+[Service]
+Type=simple
+User=pi
+WorkingDirectory=/home/pi/weaving-the-web-analyzer
+ExecStart=/usr/bin/node server.js
+Restart=on-failure
+Environment=PORT=3000
+
+[Install]
+WantedBy=multi-user.target
+```
+
+Then enable the service:
+```bash
+sudo systemctl enable --now servicename.service
+```
