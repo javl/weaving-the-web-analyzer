@@ -8,7 +8,7 @@ const REG_CURRENT = 0x04;
 const REG_CALIBRATION = 0x05;
 
 class INA219 {
-  constructor(busNumber = 1, address = 0x40) {
+  constructor(busNumber = 13, address = 0x40) {
     this.busNumber = busNumber;
     this.address = address;
     this.bus = null;
