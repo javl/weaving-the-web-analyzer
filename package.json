@@ -5,9 +5,9 @@
   "main": "index.js",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
-    "server": "node server.js",
-    "overlay": "electron ./overlay.js",
-    "all": "concurrently \"npm run server\" \"npm run overlay\""
+    "server": "DISPLAY=:0 node server.js",
+    "overlay": "DISPLAY=:0 electron ./overlay.js",
+    "all": "DISPLAY=:0 concurrently \"npm run server\" \"npm run overlay\""
   },
   "keywords": [],
   "author": "",
