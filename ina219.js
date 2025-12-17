@@ -27,11 +27,15 @@ class INA219 {
   }
 
   async writeRegister(register, value) {
-    await this.bus.writeWordSwapped(this.address, register, value);
+    // Swap the bytes (big-endian to little-endian)
+    const swappedValue = ((value & 0xff) << 8) | ((value >> 8) & 0xff);
+    await this.bus.writeWord(this.address, register, swappedValue);
   }
 
   async readRegister(register) {
-    return await this.bus.readWordSwapped(this.address, register);
+    const value = await this.bus.readWord(this.address, register);
+    // Swap the bytes (little-endian to big-endian)
+    return ((value & 0xff) << 8) | ((value >> 8) & 0xff);
   }
 
   async calibrate32V2A() {
