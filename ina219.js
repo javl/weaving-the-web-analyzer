@@ -19,6 +19,7 @@ class INA219 {
         const match = i2cLine.match(/i2c-(\d+)/);
         if (match) {
           busNumber = parseInt(match[1], 10);
+          console.log("i2c bus detected: ", busNumber);
         }
       }
     } catch (error) {
