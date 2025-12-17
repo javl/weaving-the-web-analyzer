@@ -1,4 +1,5 @@
 require('dotenv').config();
+const { exec } = require('child_process');
 const express = require('express');
 const cors = require('cors');
 const { spawn } = require('child_process');
@@ -9,6 +10,25 @@ const overlayEmitter = require('./logger');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+const fs = require('fs');
+
+
+function isRaspberryPi() {
+  try {
+    const model = fs.readFileSync('/proc/device-tree/model', 'utf8');
+    return model.includes('Raspberry Pi');
+  } catch (err) {
+    console.error('Error reading device model:', err);
+    return false;
+  }
+}
+
+const isPi = isRaspberryPi();
+console.log(`Running on Raspberry Pi: ${isPi}`);
+
+if (isPi) {
+  exec("/usr/bin/env python3 /home/pi/weaving-the-web-analyzer/create_wallpaper.py");
+}
 
 app.use(cors());
 app.use(express.json());
