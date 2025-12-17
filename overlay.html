@@ -54,11 +54,11 @@
       ctx.fillStyle = 'rgba(255, 0, 0, 0.0)'; // Semi-transparent background
       ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-      ctx.fillStyle = 'white';
-      ctx.font = '24px Arial';
-      ctx.fillText(`Voltage: ${voltage.toFixed(2)} V`, 20, 40);
-      ctx.fillText(`Current: ${current.toFixed(2)} mA`, 20, 80);
-      ctx.fillText(`Power: ${power.toFixed(2)} mW`, 20, 120);
+      ctx.fillStyle = 'black';
+      ctx.font = '20px Arial';
+      ctx.fillText(`Voltage: ${voltage.toFixed(2)} V`, 10, 40);
+      ctx.fillText(`Current: ${current.toFixed(2)} mA`, 10, 80);
+      ctx.fillText(`Power: ${power.toFixed(2)} mW`, 10, 120);
 
       // Draw current graph
       const graphHeight = 480;
