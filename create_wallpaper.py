@@ -2,6 +2,7 @@ from PIL import Image, ImageDraw, ImageFont
 import qrcode
 import socket
 import os
+import subprocess
 
 # Font size variable
 FONT_SIZE = 40
@@ -59,6 +60,7 @@ def is_raspberry_pi():
     return False
 
 if is_raspberry_pi():
-  os.system("DISPLAY=:0 pcmanfm --set-wallpaper `pwd`/wallpaper.png")
+  pass  # skipp for now... can't reliably set the background for some reason
+  #subprocess.Popen(["DISPLAY=:0 /usr/bin/swaybg", "-i /home/pi/weaving-the-web-analyzer/wallpaper.png &"], shell=True)
 else:
   print("Not running on a Raspberry Pi. Skipping wallpaper setting.")
