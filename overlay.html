@@ -35,9 +35,9 @@
   <!-- // <div id="info">info</div> // -->
   <canvas id="overlay"></canvas>
   <script>
-    const maxPoints = 100;
+    const maxPoints = 200;
     const dataPoints = [];
-    const maxAveragePoints = 10;
+    const maxAveragePoints = 2;
     let averagePoints = [];
     const canvas = document.getElementById('overlay');
     const ctx = canvas.getContext('2d');
@@ -48,14 +48,15 @@
     // Function to draw sensor data
     function drawSensorData(voltage, current, power) {
       averagePoints.push(power);
-      if (averagePoints.length >= maxAveragePoints) {
+      if (averagePoints.length > maxAveragePoints) {
         const sum = averagePoints.reduceRight((acc, cur) => acc + cur, 0);
-        dataPoints.push(sum);
+        dataPoints.push(sum / averagePoints.length);
         if (dataPoints.length > maxPoints) {
           dataPoints.shift();
         }
         averagePoints = [];
       }
+      console.log("dataPoints", dataPoints);
       //dataPoints.push(power);
       //if (dataPoints.length > maxPoints) {
       //  dataPoints.shift();

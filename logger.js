@@ -5,7 +5,7 @@ const EventEmitter = require('events');
 const TEST_RUN_ID = process.env.TEST_RUN_ID;
 const I2C_BUS = parseInt(process.env.I2C_BUS || '13', 10);
 const I2C_ADDRESS = parseInt(process.env.I2C_ADDRESS || 0x40, 10);
-const INTERVAL_MS = parseInt(process.env.INTERVAL_MS || '100', 10);
+const INTERVAL_MS = parseInt(process.env.INTERVAL_MS || '50', 10);
 const USE_DUMMY_INA219 = process.env.USE_DUMMY_INA219 === 'true';
 
 const overlayEmitter = new EventEmitter(); // Event emitter for overlay updates
