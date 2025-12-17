@@ -66,12 +66,16 @@
 
       ctx.fillStyle = 'rgba(255, 0, 0, 0.0)'; // transparent background
       ctx.fillRect(0, 0, canvas.width, canvas.height);
+      
 
+      ctx.fillStyle = "white";
+      ctx.fillRect(0, 420, 200, 480);
+ 
       ctx.fillStyle = 'black';
-      ctx.font = '20px Courier';
-      ctx.fillText(`Voltage: ${voltage.toFixed(2)} V`, 10, 20);
-      ctx.fillText(`Current: ${current.toFixed(2)} mA`, 10, 40);
-      ctx.fillText(`Power:   ${power.toFixed(2)} mW`, 10, 60);
+      ctx.font = '18px Courier';
+      ctx.fillText(`Voltage: ${voltage.toFixed(2)} V`, 4, 435);
+      ctx.fillText(`Current: ${current.toFixed(2)} mA`, 4, 455);
+      ctx.fillText(`Power:   ${power.toFixed(2)} mW`, 4, 475);
 
       // Draw current graph
       const graphHeight = 480;
@@ -82,7 +86,7 @@
       ctx.shadowColor = "white";
       ctx.shadowOffsetX = 2;
       ctx.shadowOffsetY = 2;
-      ctx.lineWidth = 10;
+      ctx.lineWidth = 6;
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
       ctx.shadowBlur = 0;

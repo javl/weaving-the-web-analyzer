@@ -24,13 +24,13 @@ qr = qrcode.QRCode(
 )
 qr.add_data(url)
 qr.make(fit=True)
-qr_img = qr.make_image(fill_color="black", back_color="white")
+qr_img = qr.make_image(fill_color="#aaaaaa", back_color="white")
 
 # Resize the QR code to fit in the center of the image
 qr_size = 300
 qr_img = qr_img.resize((qr_size, qr_size))
 qr_x = (800 - qr_size) // 2
-qr_y = (480 - qr_size) // 2
+qr_y = (480 - qr_size) // 2 - 20
 image.paste(qr_img, (qr_x, qr_y))
 
 # Add the URL text at the bottom of the image
@@ -43,8 +43,8 @@ text_bbox = draw.textbbox((0, 0), url, font=font)
 text_width = text_bbox[2] - text_bbox[0]
 text_height = text_bbox[3] - text_bbox[1]
 text_x = (800 - text_width) // 2
-text_y = 480 - text_height - 10  # 10 pixels from the bottom
-draw.text((text_x, text_y), url, fill="black", font=font)
+text_y = 480 - text_height - 100
+draw.text((text_x, text_y), url, fill="#aaaaaa", font=font)
 
 # Save the image
 image.save("wallpaper.png")
