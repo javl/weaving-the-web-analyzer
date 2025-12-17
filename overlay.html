@@ -67,9 +67,12 @@
       const graphY = 0;
       ctx.strokeStyle = 'lime';
       ctx.beginPath();
+      const minValue = 3000;
+      const maxValue = 9000;
       dataPoints.forEach((point, index) => {
         const x = graphX + (index / maxPoints) * graphWidth;
-        const y = graphY + graphHeight - (point / 1000) * graphHeight; // Scale current to fit graph
+        const scaledPoint = (point - minValue) / (maxValue - minValue); // Scale point to fit within min and max
+        const y = graphY + graphHeight - scaledPoint * graphHeight; // Scale to graph height
         if (index === 0) {
           ctx.moveTo(x, y);
         } else {
