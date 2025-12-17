@@ -7,13 +7,15 @@ const { exec } = require('child_process');
  * @param {object} options
  * @param {number} options.duration - Duration in seconds to stay on page
  * @param {number} options.iterations - Number of times to load the page
- * @param {boolean} options.scroll - Whether to scroll the page
+ * @param {boolean} options.auto_scroll - Whether to scroll the page
+ * @param {number} options.scroll_speed - Scroll speed in pixels per second
  * @param {function} onLog - Callback for log messages
  */
 async function runBrowserTest(url, options = {}, onLog = console.log) {
   const duration = options.duration || 10;
   const iterations = options.iterations || 1;
-  const scroll = options.scroll !== false;
+  const auto_scroll = options.auto_scroll !== false;
+  const scroll_speed = options.scroll_speed || 50;
 
   onLog(`Starting browser test for ${url}. Iterations: ${iterations}, Duration: ${duration}s`);
 
@@ -45,11 +47,11 @@ async function runBrowserTest(url, options = {}, onLog = console.log) {
       // wait until the page is idle
       await page.goto(url, { waitUntil: 'networkidle0' });
 
-      if (scroll) {
+      if (auto_scroll) {
         // Slowly scroll down the page to trigger any lazy loading
         const startTime = Date.now();
         while (Date.now() - startTime < duration * 1000) {
-          await page.evaluate(() => window.scrollBy(0, 50));
+          await page.evaluate((scroll_speed) => window.scrollBy(0, scroll_speed / 10), scroll_speed);
           await new Promise(r => setTimeout(r, 100));
         }
       } else {

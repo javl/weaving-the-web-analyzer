@@ -40,7 +40,7 @@ app.get('/api/overlay', (req, res) => {
 });
 
 app.post('/api/start', async (req, res) => {
-  const { url, duration, iterations, scroll, i2c_bus, i2c_address } = req.body;
+  const { url, duration, iterations, auto_scroll, scroll_speed, i2c_bus, i2c_address } = req.body;
 
   if (!url) {
     return res.status(400).json({ error: 'URL is required' });
@@ -49,7 +49,7 @@ app.post('/api/start', async (req, res) => {
   try {
     const result = await pool.query(
       'INSERT INTO test_runs (url, settings) VALUES ($1, $2) RETURNING id',
-      [url, { duration, iterations, scroll }]
+      [url, { duration, iterations, auto_scroll, scroll_speed }]
     );
     const testRunId = result.rows[0].id;
 
@@ -78,7 +78,7 @@ app.post('/api/start', async (req, res) => {
           // Give logger a moment to start
           await new Promise(r => setTimeout(r, 1000));
 
-          await runBrowserTest(url, { duration, iterations, scroll }, (msg) => {
+          await runBrowserTest(url, { duration, iterations, auto_scroll, scroll_speed }, (msg) => {
             console.log(`[Browser]: ${msg}`);
             emitter.emit('log', msg);
           });
