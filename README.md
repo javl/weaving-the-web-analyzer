@@ -94,5 +94,14 @@ WantedBy=multi-user.target
 
 Then enable the service:
 ```bash
-sudo systemctl enable --now servicename.service
+sudo systemctl enable --now power-analyzer.service
+```
+
+Check status:
+```bash
+sudo systemctl status power-analyzer.service
+```
+or running logs:
+```bash
+sudo journalctl -u power-analyzer.service -f
 ```
