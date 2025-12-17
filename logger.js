@@ -6,7 +6,7 @@ const TEST_RUN_ID = process.env.TEST_RUN_ID;
 const I2C_BUS = parseInt(process.env.I2C_BUS || '1', 10);
 const I2C_ADDRESS = parseInt(process.env.I2C_ADDRESS || 0x40, 10);
 const INTERVAL_MS = parseInt(process.env.INTERVAL_MS || '100', 10);
-const FAKE_SENSOR = process.env.FAKE_SENSOR === 'true';
+const USE_DUMMY_INA219 = process.env.USE_DUMMY_INA219 === 'true';
 
 const overlayEmitter = new EventEmitter(); // Event emitter for overlay updates
 
@@ -22,24 +22,24 @@ class FakeINA219 {
 }
 
 async function main() {
-  let sensor;
-  if (FAKE_SENSOR) {
-    sensor = new FakeINA219();
+  let ina219;
+  if (USE_DUMMY_INA219) {
+    ina219 = new FakeINA219();
   } else {
-    sensor = new INA219(I2C_BUS, I2C_ADDRESS);
+    ina219 = new INA219(I2C_BUS, I2C_ADDRESS);
   }
 
   try {
-    await sensor.connect();
-    console.log(`Sensor connected (Fake: ${FAKE_SENSOR})`);
+    await ina219.connect();
+    console.log(`Sensor connected (Fake: ${USE_DUMMY_INA219})`);
 
     let isTesting = false; // Flag to determine if a test is running
 
     const loop = setInterval(async () => {
       try {
-        const voltage = await sensor.getBusVoltage_V();
-        const current = await sensor.getCurrent_mA();
-        const power = await sensor.getPower_mW();
+        const voltage = await ina219.getBusVoltage_V();
+        const current = await ina219.getCurrent_mA();
+        const power = await ina219.getPower_mW();
 
         // Emit data for overlay
         overlayEmitter.emit('update', { voltage, current, power });
@@ -60,7 +60,7 @@ async function main() {
       clearInterval(loop);
       console.log('Stopping logger...');
       try {
-        await sensor.close();
+        await ina219.close();
         await pool.end();
         console.log('Logger stopped cleanly');
         process.exit(0);
