@@ -1,4 +1,5 @@
 const puppeteer = require('puppeteer');
+const { exec } = require('child_process');
 
 /**
  * Runs the browser test.
@@ -28,6 +29,9 @@ async function runBrowserTest(url, options = {}, onLog = console.log) {
     ignoreDefaultArgs: ['--enable-automation'],
     defaultViewport: null
   });
+  // hide and show the electron overlay to force it on top
+  exec(`wmctrl -r "electron" -b add,hidden`);
+  exec(`wmctrl -r "electron" -b remove,hidden`);
 
   try {
     const page = await browser.newPage();
