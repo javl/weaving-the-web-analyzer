@@ -32,11 +32,13 @@
   </style>
 </head>
 <body>
-  <div id="info">info</div>
+  <!-- // <div id="info">info</div> // -->
   <canvas id="overlay"></canvas>
   <script>
     const maxPoints = 100;
     const dataPoints = [];
+    const maxAveragePoints = 10;
+    let averagePoints = [];
     const canvas = document.getElementById('overlay');
     const ctx = canvas.getContext('2d');
 
@@ -45,28 +47,40 @@
 
     // Function to draw sensor data
     function drawSensorData(voltage, current, power) {
-      dataPoints.push(power);
-      if (dataPoints.length > maxPoints) {
-        dataPoints.shift();
+      averagePoints.push(power);
+      if (averagePoints.length >= maxAveragePoints) {
+        const sum = averagePoints.reduceRight((acc, cur) => acc + cur, 0);
+        dataPoints.push(sum);
+        if (dataPoints.length > maxPoints) {
+          dataPoints.shift();
+        }
+        averagePoints = [];
       }
+      //dataPoints.push(power);
+      //if (dataPoints.length > maxPoints) {
+      //  dataPoints.shift();
+      //}
       ctx.clearRect(0, 0, canvas.width, canvas.height); // Clear the canvas
 
-      // ctx.fillStyle = 'rgba(0, 0, 0, 0.0)'; // Semi-transparent background
-      ctx.fillStyle = 'rgba(255, 0, 0, 0.0)'; // Semi-transparent background
+      ctx.fillStyle = 'rgba(255, 0, 0, 0.0)'; // transparent background
       ctx.fillRect(0, 0, canvas.width, canvas.height);
 
       ctx.fillStyle = 'black';
-      ctx.font = '20px Arial';
-      ctx.fillText(`Voltage: ${voltage.toFixed(2)} V`, 10, 40);
-      ctx.fillText(`Current: ${current.toFixed(2)} mA`, 10, 80);
-      ctx.fillText(`Power: ${power.toFixed(2)} mW`, 10, 120);
+      ctx.font = '20px Courier';
+      ctx.fillText(`Voltage: ${voltage.toFixed(2)} V`, 10, 20);
+      ctx.fillText(`Current: ${current.toFixed(2)} mA`, 10, 40);
+      ctx.fillText(`Power:   ${power.toFixed(2)} mW`, 10, 60);
 
       // Draw current graph
       const graphHeight = 480;
       const graphWidth = 800;
       const graphX = 0;
       const graphY = 0;
-      ctx.strokeStyle = 'lime';
+      ctx.strokeStyle = 'white';
+      ctx.shadowColor = "black";
+      ctx.shadowOffsetX = 4;
+      ctx.shadowOffsetY = 4;
+      ctx.shadowBlur = 8;
       ctx.beginPath();
       const minValue = 3000;
       const maxValue = 9000;
