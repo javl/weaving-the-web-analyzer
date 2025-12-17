@@ -23,20 +23,22 @@ async function runBrowserTest(url, options = {}, onLog = console.log) {
     executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium-browser',
     headless: false, // Do open the browser for us to see
     args: [
-      '--start-fullscreen',
-      '--no-sandbox',
-      '--disable-setuid-sandbox',
-      '--disable-infobars'
+      // '--start-fullscreen',
+      // '--no-sandbox',
+      // '--disable-setuid-sandbox',
+      // '--disable-infobars'
     ],
     ignoreDefaultArgs: ['--enable-automation'],
     defaultViewport: null
   });
+
   // hide and show the electron overlay to force it on top
   exec(`wmctrl -r "electron" -b add,hidden`);
   exec(`wmctrl -r "electron" -b remove,hidden`);
 
   try {
-    const page = await browser.newPage();
+    // const page = await browser.newPage();
+    const [page] = await browser.pages(); // get the default tab
     await page.setCacheEnabled(false); // Disable caching
     // Hide the cursor (we won't use it on the display)
     await page.addStyleTag({ content: '* { cursor: none !important; }' });
