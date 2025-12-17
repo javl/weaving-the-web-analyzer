@@ -44,7 +44,7 @@
 
     // Function to draw sensor data
     function drawSensorData(voltage, current, power) {
-      dataPoints.push(current);
+      dataPoints.push(power);
       if (dataPoints.length > maxPoints) {
         dataPoints.shift();
       }
