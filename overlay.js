@@ -9,7 +9,8 @@ app.on('ready', () => {
     frame: false, // No window frame
     transparent: true, // Transparent background
     alwaysOnTop: true, // Keep the window on top
-    autoHideCursor: true,
+    // autoHideCursor: true,
+    // ignoreMouseEvents: true,
     webPreferences: {
       nodeIntegration: true, // Allow Node.js integration
     },
