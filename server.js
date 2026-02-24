@@ -26,10 +26,6 @@ function isRaspberryPi() {
 const isPi = isRaspberryPi();
 console.log(`Running on Raspberry Pi: ${isPi}`);
 
-if (isPi) {
-  exec("/usr/bin/env python3 /home/pi/weaving-the-web-analyzer/create_wallpaper.py");
-}
-
 app.use(cors());
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
@@ -212,4 +208,8 @@ app.get('/api/results/:id', async (req, res) => {
 
 app.listen(PORT, () => {
   console.log(`Server running on http://localhost:${PORT}`);
+  if (isPi) {
+    console.log('at pi');
+    exec("/usr/bin/env python3 /home/pi/weaving-the-web-analyzer/create_wallpaper.py");
+  }
 });
