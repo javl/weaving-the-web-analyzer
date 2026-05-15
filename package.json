@@ -7,7 +7,8 @@
     "test": "echo \"Error: no test specified\" && exit 1",
     "server": "DISPLAY=:0 node server.js",
     "overlay": "DISPLAY=:0 electron ./overlay.js",
-    "all": "DISPLAY=:0 concurrently \"npm run server\" \"npm run overlay\""
+    "all": "DISPLAY=:0 concurrently \"npm run server\" \"npm run overlay\"",
+    "db:clear": "node db-clear.js"
   },
   "keywords": [],
   "author": "",
