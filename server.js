@@ -33,6 +33,7 @@ app.use(express.static('public'));
 const EventEmitter = require('events');
 const activeTests = new Map();
 let runningTestId = null; // Id of the test whose browser is currently running
+let testStarting = false; // Set while /api/start creates the run, before runningTestId is known
 const WARMUP_SECONDS = parseFloat(process.env.WARMUP_SECONDS ?? '5');
 
 // Initialize DB on start
@@ -75,6 +76,13 @@ app.post('/api/start', async (req, res) => {
   }
   if (url.trim().toLowerCase() === 'baseline') url = BASELINE_URL;
 
+  // The logger records for one test at a time, and two browsers would
+  // disturb each other's measurements anyway
+  if (testStarting || runningTestId !== null) {
+    return res.status(409).json({ error: 'Another test is already running. Wait until it has finished.' });
+  }
+  testStarting = true;
+
   try {
     const result = await pool.query(
       'INSERT INTO test_runs (url, settings) VALUES ($1, $2) RETURNING id',
@@ -95,6 +103,7 @@ app.post('/api/start', async (req, res) => {
 
     // Start background process
     runningTestId = testRunId;
+    testStarting = false;
     (async () => {
       let hasError = false; // Track error state
 
@@ -157,6 +166,7 @@ app.post('/api/start', async (req, res) => {
     res.json({ success: true, testRunId });
 
   } catch (err) {
+    testStarting = false;
     console.error(err);
     res.status(500).json({ error: 'Internal Server Error' });
   }
@@ -257,7 +267,7 @@ app.get('/api/admin/stats', async (req, res) => {
     const result = await pool.query(`
       SELECT (SELECT count(*) FROM test_runs)::int AS runs,
              (SELECT count(*) FROM measurements)::int AS measurements`);
-    res.json({ ...result.rows[0], testRunning: runningTestId !== null });
+    res.json({ ...result.rows[0], testRunning: testStarting || runningTestId !== null });
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Internal Server Error' });
@@ -266,8 +276,8 @@ app.get('/api/admin/stats', async (req, res) => {
 
 // Delete all runs and measurements. Tables are kept, ids restart at 1.
 app.post('/api/admin/clear', async (req, res) => {
-  if (runningTestId !== null) {
-    return res.status(409).json({ error: `Test ${runningTestId} is running. Wait until it has finished.` });
+  if (testStarting || runningTestId !== null) {
+    return res.status(409).json({ error: 'A test is running. Wait until it has finished.' });
   }
   try {
     await pool.query('TRUNCATE measurements, test_runs RESTART IDENTITY');
