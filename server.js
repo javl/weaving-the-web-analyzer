@@ -88,7 +88,7 @@ app.post('/api/start', async (req, res) => {
           FAKE_SENSOR: process.env.FAKE_SENSOR
         };
 
-        overlayEmitter.emit('startTest'); // Notify logger to start saving data
+        overlayEmitter.emit('startTest', testRunId); // Notify logger to start saving data
 
         try {
           // Give logger a moment to start

@@ -17,6 +17,29 @@ If you already cloned the repo, run it directly:
 ```
 It runs all the steps below, and switches the desktop to X11 with autologin and the HyperPixel rotated to landscape, so the browser and overlay have a display. Reboot afterwards.
 
+## Local development (Docker)
+
+On a development machine you can run PostgreSQL in Docker instead of installing it system-wide. The app itself still runs natively. The Raspberry Pi does not use Docker.
+
+1. Start the database:
+   ```bash
+   docker compose up -d
+   ```
+2. Create `.env` from `.env.example` and set:
+   ```
+   DATABASE_URL=postgresql://web_user:web_password@localhost:5433/weaving_the_web
+   FAKE_SENSOR=true
+   CHROMIUM_PATH=/usr/bin/chromium   # wherever Chromium/Chrome lives on your machine
+   ```
+   The container listens on host port `5433` to avoid clashing with a local PostgreSQL. Set `DB_PORT` in `.env` to use another port (and update `DATABASE_URL` to match).
+3. Install dependencies and start the server (tables are created automatically):
+   ```bash
+   npm install
+   npm run server
+   ```
+
+Stop the database with `docker compose down`. Data is kept in the `pgdata` volume; `docker compose down -v` deletes it.
+
 ## Install Node.js
 
 Node.js (v18 or newer, v22 LTS recommended) is required to run the server and overlay. Install it from NodeSource so `node` ends up at `/usr/bin/node` (used by the systemd service below):

@@ -1,0 +1,24 @@
+# Development only: runs PostgreSQL in a container so it does not need to be
+# installed system-wide. The app itself runs natively (npm run server).
+# Not used on the Raspberry Pi, which runs PostgreSQL natively (see install.sh).
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: web_user
+      POSTGRES_PASSWORD: web_password
+      POSTGRES_DB: weaving_the_web
+    ports:
+      # Port 5433 on the host to avoid clashing with a local PostgreSQL on 5432
+      - "127.0.0.1:${DB_PORT:-5433}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U web_user -d weaving_the_web"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pgdata:

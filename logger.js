@@ -2,7 +2,6 @@ const { pool } = require('./database');
 const INA219 = require('./ina219');
 const EventEmitter = require('events');
 
-const TEST_RUN_ID = process.env.TEST_RUN_ID;
 // Use I2C_BUS from .env if set, otherwise auto-detect the HyperPixel bus
 const I2C_BUS = process.env.I2C_BUS
   ? parseInt(process.env.I2C_BUS, 10)
@@ -54,7 +53,7 @@ async function main() {
     await connectWithRetry(ina219);
     console.log(`Sensor connected (Fake: ${FAKE_SENSOR})`);
 
-    let isTesting = false; // Flag to determine if a test is running
+    let testRunId = null; // Id of the running test, null when no test is running
 
     const loop = setInterval(async () => {
       try {
@@ -66,10 +65,10 @@ async function main() {
         overlayEmitter.emit('update', { voltage, current, power });
 
         // Save to database only if a test is running
-        if (isTesting && TEST_RUN_ID) {
+        if (testRunId) {
           await pool.query(
             'INSERT INTO measurements (test_run_id, voltage_v, current_ma, power_mw) VALUES ($1, $2, $3, $4)',
-            [TEST_RUN_ID, voltage, current, power]
+            [testRunId, voltage, current, power]
           );
         }
       } catch (err) {
@@ -95,13 +94,13 @@ async function main() {
     process.on('SIGTERM', cleanup);
 
     // Listen for test start/stop events
-    overlayEmitter.on('startTest', () => {
-      isTesting = true;
+    overlayEmitter.on('startTest', (id) => {
+      testRunId = id;
       console.log('Test started, saving data to database.');
     });
 
     overlayEmitter.on('stopTest', () => {
-      isTesting = false;
+      testRunId = null;
       console.log('Test stopped, no longer saving data to database.');
     });
 
