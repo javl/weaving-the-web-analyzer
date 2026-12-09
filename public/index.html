@@ -33,17 +33,6 @@
             </div>
 
 
-            <details>
-                <summary>Advanced Settings</summary>
-                <div class="form-group">
-                    <label for="i2c_bus">I2C Bus Number</label>
-                    <input type="number" id="i2c_bus" name="i2c_bus" value="1">
-                </div>
-                <div class="form-group">
-                    <label for="i2c_address">I2C Address (Decimal)</label>
-                    <input type="number" id="i2c_address" name="i2c_address" value="64">
-                </div>
-            </details>
 
             <div style="display: flex; gap: 10px;">
                 <button type="submit" id="startBtn">Start Power Test</button>
@@ -87,9 +76,7 @@
                 duration: parseInt(document.getElementById('duration').value),
                 iterations: parseInt(document.getElementById('iterations').value),
                 auto_scroll: parseInt(document.getElementById('scroll_speed').value) > 0,
-                scroll_speed: parseInt(document.getElementById('scroll_speed').value),
-                i2c_bus: parseInt(document.getElementById('i2c_bus').value),
-                i2c_address: parseInt(document.getElementById('i2c_address').value)
+                scroll_speed: parseInt(document.getElementById('scroll_speed').value)
             };
 
             startBtn.disabled = true;

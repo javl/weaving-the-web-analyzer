@@ -2,7 +2,6 @@ require('dotenv').config();
 const { exec } = require('child_process');
 const express = require('express');
 const cors = require('cors');
-const { spawn } = require('child_process');
 const path = require('path');
 const { pool, initDB } = require('./database');
 const { runBrowserTest } = require('./browser');
@@ -68,7 +67,7 @@ overlayEmitter.on('recalibrated', () => {
 const BASELINE_URL = `http://localhost:${PORT}/getting-ready.html`;
 
 app.post('/api/start', async (req, res) => {
-  const { duration, iterations, auto_scroll, scroll_speed, i2c_bus, i2c_address } = req.body;
+  const { duration, iterations, auto_scroll, scroll_speed } = req.body;
   let { url } = req.body;
 
   if (!url) {
@@ -97,19 +96,10 @@ app.post('/api/start', async (req, res) => {
     // Start background process
     runningTestId = testRunId;
     (async () => {
-      let logger = null;
       let hasError = false; // Track error state
 
       try {
         emitter.emit('log', `Initializing test ID: ${testRunId}...`);
-
-        const loggerEnv = {
-          ...process.env,
-          TEST_RUN_ID: testRunId,
-          I2C_BUS: i2c_bus || '1',
-          I2C_ADDRESS: i2c_address || '64',
-          FAKE_SENSOR: process.env.FAKE_SENSOR
-        };
 
         try {
           // The logger only saves data between onRecordStart and onRecordStop,
