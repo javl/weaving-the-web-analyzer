@@ -6,7 +6,7 @@ const TEST_RUN_ID = process.env.TEST_RUN_ID;
 const I2C_BUS = parseInt(process.env.I2C_BUS || '13', 10);
 const I2C_ADDRESS = parseInt(process.env.I2C_ADDRESS || 0x40, 10);
 const INTERVAL_MS = parseInt(process.env.INTERVAL_MS || '50', 10);
-const USE_DUMMY_INA219 = process.env.USE_DUMMY_INA219 === 'true';
+const FAKE_SENSOR = process.env.FAKE_SENSOR === 'true';
 
 const overlayEmitter = new EventEmitter(); // Event emitter for overlay updates
 
@@ -23,7 +23,7 @@ class FakeINA219 {
 
 async function main() {
   let ina219;
-  if (USE_DUMMY_INA219) {
+  if (FAKE_SENSOR) {
     ina219 = new FakeINA219();
   } else {
     ina219 = new INA219(I2C_BUS, I2C_ADDRESS);
@@ -31,7 +31,7 @@ async function main() {
 
   try {
     await ina219.connect();
-    console.log(`Sensor connected (Fake: ${USE_DUMMY_INA219})`);
+    console.log(`Sensor connected (Fake: ${FAKE_SENSOR})`);
 
     let isTesting = false; // Flag to determine if a test is running
 
