@@ -4,78 +4,49 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Test Results</title>
+    <title>Test History</title>
     <link rel="stylesheet" href="style.css">
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 </head>
 
 <body>
     <div class="container">
         <h1>Previous Test Results</h1>
-        <div id="meta"></div>
-
-        <div class="comparison-controls"
-            style="margin: 20px 0; padding: 10px; background: #f8f9fa; border-radius: 4px;">
-            <label for="compareSelect">Compare with another run:</label>
-            <a href="#" onclick="selectAllRuns()">select all</a> - <a href="#" onclick="deselectAllRuns()">deselect
-                all</a>
-            <div id="compareSelectCheckboxes"></div>
-            <div>Select a run...</div>
-            <ul id="prevRunList">
-                <li>Loading...</li>
-            </ul>
-        </div>
+        <ul id="prevRunList">
+            <li>Loading...</li>
+        </ul>
 
         <br>
         <button onclick="window.location.href='index.html'">Start New Test</button>
     </div>
 
     <script>
-
-        let currentTestId = new URLSearchParams(window.location.search).get('id');
-        let currentRunData = null;
-        let renderCharts = [];
-        let chart = null;
+        function formatRunLabel(run) {
+            const d = new Date(run.start_time);
+            const flag = run.measurement_count === 0 ? ' (no data)'
+                : run.max_power_mw <= 0 ? ' (zero power)' : '';
+            return `${d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })} ${d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })} - ${run.url}${flag}`;
+        }
 
         document.addEventListener('DOMContentLoaded', async () => {
-            //  await loadCurrentRun();
-            await loadRunList();
-        });
-
-        async function loadRunList() {
+            const list = document.getElementById('prevRunList');
             try {
                 const res = await fetch('/api/runs');
                 const runs = await res.json();
-                const select = document.getElementById('compareSelect');
-                const prevRunList = document.getElementById('prevRunList');
-
+                list.innerHTML = '';
+                if (runs.length === 0) list.innerHTML = '<li>No runs yet.</li>';
                 runs.forEach((run) => {
-
-                    const optionBtn = document.createElement('option');
-                    optionBtn.classList.add('option-btn')
-                    optionBtn.textContent = `${new Date(run.start_time).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })} ${new Date(run.start_time).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })} - ${run.url}${run.measurement_count === 0 ? ' (no data)' : run.max_power_mw <= 0 ? ' (zero power)' : ''}`;
-                    optionBtn.onclick = async () => {
-                        window.location.href = `results.html?id=${run.id}`;
-                    };
-                    prevRunList.appendChild(optionBtn);
-
-                });
-
-                select.addEventListener('change', async (e) => {
-                    const compareId = e.target.value;
-                    if (compareId) {
-                        await loadComparison(compareId);
-                    } else {
-                        renderCharts = [currentRunData];
-                        renderChart();
-                    }
+                    const li = document.createElement('li');
+                    const a = document.createElement('a');
+                    a.href = `results.html?id=${run.id}`;
+                    a.textContent = formatRunLabel(run);
+                    li.appendChild(a);
+                    list.appendChild(li);
                 });
             } catch (err) {
                 console.error('Failed to load runs list', err);
+                list.innerHTML = '<li>Failed to load runs.</li>';
             }
-        }
-
-
+        });
     </script>
 </body>
 
