@@ -49,8 +49,17 @@ async function runBrowserTest(url, options = {}, onLog = console.log, hooks = {}
     // const page = await browser.newPage();
     const [page] = await browser.pages(); // get the default tab
     await page.setCacheEnabled(false); // Disable caching
-    // Hide the cursor (we won't use it on the display)
-    await page.addStyleTag({ content: '* { cursor: none !important; }' });
+    // Hide the cursor (we won't use it on the display). addStyleTag only
+    // affects the current document, so inject it into every new document.
+    await page.evaluateOnNewDocument(() => {
+      const addStyle = () => {
+        const style = document.createElement('style');
+        style.textContent = '* { cursor: none !important; }';
+        (document.head || document.documentElement).appendChild(style);
+      };
+      if (document.documentElement) addStyle();
+      else document.addEventListener('DOMContentLoaded', addStyle);
+    });
 
     // Chromium keeps using extra power for a moment after launch. Show a
     // static page and wait before measuring, so this isn't counted in the
