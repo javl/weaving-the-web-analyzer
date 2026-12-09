@@ -65,8 +65,9 @@
         baselineBtn.addEventListener('click', () => {
             // The server measures its own getting-ready page for "baseline"
             document.getElementById('url').value = 'baseline';
-            document.getElementById('duration').value = '10'; // 10s baseline
-            document.getElementById('iterations').value = '1';
+            // Keep duration and iterations: the first iteration draws extra
+            // power, so a baseline is only comparable with runs that use the
+            // same duration and number of iterations
             document.getElementById('scroll_speed').value = '0';
             // Highlight that we are in baseline mode?
             baselineBtn.textContent = "Settings populated for Baseline";
