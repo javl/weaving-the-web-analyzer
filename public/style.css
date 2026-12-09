@@ -31,6 +31,11 @@ label {
     font-weight: bold;
 }
 
+.label-note {
+    font-weight: normal;
+    color: #888;
+}
+
 input[type="text"],
 input[type="number"],
 select {

@@ -28,15 +28,8 @@
             </div>
 
             <div class="form-group">
-                <label>
-                    <input type="checkbox" id="auto-scroll" name="auto-scroll" checked>
-                    Enable Auto-Scroll
-                </label>
-            </div>
-
-            <div class="form-group">
-                <label for="scroll_speed">Scroll Speed (px/s)</label>
-                <input type="number" id="scroll_speed" name="scroll_speed" value="50" min="1" required>
+                <label for="scroll_speed">Scroll Speed (px/s) <small class="label-note">(0 disables scrolling)</small></label>
+                <input type="number" id="scroll_speed" name="scroll_speed" value="50" min="0" required>
             </div>
 
 
@@ -73,7 +66,6 @@
             document.getElementById('url').value = 'about:blank';
             document.getElementById('duration').value = '10'; // 10s baseline
             document.getElementById('iterations').value = '1';
-            document.getElementById('auto-scroll').checked = false;
             document.getElementById('scroll_speed').value = '0';
             // Highlight that we are in baseline mode?
             baselineBtn.textContent = "Settings populated for Baseline";
@@ -92,7 +84,7 @@
                 url,
                 duration: parseInt(document.getElementById('duration').value),
                 iterations: parseInt(document.getElementById('iterations').value),
-                auto_scroll: document.getElementById('auto-scroll').checked,
+                auto_scroll: parseInt(document.getElementById('scroll_speed').value) > 0,
                 scroll_speed: parseInt(document.getElementById('scroll_speed').value),
                 i2c_bus: parseInt(document.getElementById('i2c_bus').value),
                 i2c_address: parseInt(document.getElementById('i2c_address').value)

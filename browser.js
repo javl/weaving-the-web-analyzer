@@ -14,8 +14,8 @@ const { exec } = require('child_process');
 async function runBrowserTest(url, options = {}, onLog = console.log) {
   const duration = options.duration || 10;
   const iterations = options.iterations || 1;
-  const auto_scroll = options.auto_scroll !== false;
-  const scroll_speed = options.scroll_speed || 50;
+  const scroll_speed = options.scroll_speed ?? 50;
+  const auto_scroll = options.auto_scroll !== false && scroll_speed > 0;
 
   onLog(`Starting browser test for ${url}. Iterations: ${iterations}, Duration: ${duration}s`);
 
