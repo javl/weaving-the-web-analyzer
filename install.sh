@@ -308,6 +308,26 @@ X-GNOME-Autostart-enabled=true
 EOF
 info "Wrote ~/.config/autostart/weaving-the-web-wallpaper.desktop"
 
+# Hide the trash and drive (mounts) icons on the desktop. pcmanfm reads the user copy of
+# desktop-items-0.conf over the system one; start from the system file if
+# the user has none yet, so other defaults are kept.
+for dir in /etc/xdg/pcmanfm/*/; do
+  profile="$(basename "$dir")"
+  sys_conf="$dir/desktop-items-0.conf"
+  user_conf="$RUN_HOME/.config/pcmanfm/$profile/desktop-items-0.conf"
+  [[ -f "$sys_conf" ]] || continue
+  mkdir -p "$(dirname "$user_conf")"
+  [[ -f "$user_conf" ]] || cp "$sys_conf" "$user_conf"
+  for key in show_trash show_mounts; do
+    if grep -q "^$key=" "$user_conf"; then
+      sed -i "s/^$key=.*/$key=0/" "$user_conf"
+    else
+      echo "$key=0" >> "$user_conf"
+    fi
+  done
+  info "Hid desktop trash and drive icons (pcmanfm profile $profile)"
+done
+
 # ---------- 8. wallpaper (Python) ----------
 
 step "Creating QR code wallpaper"
