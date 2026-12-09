@@ -1,6 +1,16 @@
 ## Quick install
 
-On a fresh Raspberry Pi OS **with desktop** install (not Lite), clone this repo and run:
+On a fresh Raspberry Pi OS **with desktop** install (not Lite), run as your normal user (not root):
+```bash
+curl -fsSL https://raw.githubusercontent.com/javl/weaving-the-web-analyzer/main/install.sh | bash
+```
+or with wget:
+```bash
+wget -qO- https://raw.githubusercontent.com/javl/weaving-the-web-analyzer/main/install.sh | bash
+```
+This installs git, clones the repo to `~/weaving-the-web-analyzer` (or updates it if already there) and runs the installer from there. Add `-s -- -y` after `bash` to accept all defaults.
+
+If you already cloned the repo, run it directly:
 ```bash
 ./install.sh      # asks before optional steps
 ./install.sh -y   # accept all defaults (skips Caddy)

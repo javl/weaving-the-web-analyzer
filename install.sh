@@ -4,10 +4,43 @@
 #
 # Usage: ./install.sh        (asks before each optional step)
 #        ./install.sh -y     (accept all defaults, no questions)
+#
+# Or without cloning first (clones to ~/weaving-the-web-analyzer):
+#   curl -fsSL https://raw.githubusercontent.com/javl/weaving-the-web-analyzer/main/install.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/javl/weaving-the-web-analyzer/main/install.sh | bash -s -- -y
 
 set -euo pipefail
 
-REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_URL="https://github.com/javl/weaving-the-web-analyzer.git"
+CLONE_DIR="$HOME/weaving-the-web-analyzer"
+
+# ---------- 0. bootstrap (when run through curl | bash) ----------
+
+SCRIPT_PATH="${BASH_SOURCE[0]:-}"
+if [[ -z "$SCRIPT_PATH" || ! -f "$(dirname "$SCRIPT_PATH")/package.json" ]]; then
+  if [[ $EUID -eq 0 ]]; then
+    echo "Run this script as your normal user (it uses sudo where needed), not as root." >&2
+    exit 1
+  fi
+  printf '\n\033[1;34m==> %s\033[0m\n' "Getting the code"
+  if ! command -v git >/dev/null; then
+    sudo apt-get update
+    sudo apt-get install -y git
+  fi
+  if [[ -d "$CLONE_DIR/.git" ]]; then
+    git -C "$CLONE_DIR" pull --ff-only
+  else
+    git clone "$REPO_URL" "$CLONE_DIR"
+  fi
+  # Restart from the clone. stdin is the curl pipe, so read answers from the terminal.
+  if [[ -r /dev/tty ]]; then
+    exec bash "$CLONE_DIR/install.sh" "$@" </dev/tty
+  else
+    exec bash "$CLONE_DIR/install.sh" "$@"
+  fi
+fi
+
+REPO_DIR="$(cd "$(dirname "$SCRIPT_PATH")" && pwd)"
 RUN_USER="$(id -un)"
 RUN_HOME="$HOME"
 ASSUME_YES=false
@@ -94,8 +127,8 @@ sudo -v
 
 step "Installing base packages"
 sudo apt-get update
-sudo apt-get install -y curl ca-certificates gnupg build-essential python3 python3-venv \
-  i2c-tools fonts-dejavu-core openssl
+sudo apt-get install -y git curl wget ca-certificates gnupg build-essential python3 python3-venv \
+  python3-pip i2c-tools fonts-dejavu-core openssl
 
 # Fix "unable to resolve host" warning from sudo
 HOSTNAME_NOW="$(hostname)"
