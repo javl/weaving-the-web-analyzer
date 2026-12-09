@@ -33,6 +33,8 @@ app.use(express.static('public'));
 
 const EventEmitter = require('events');
 const activeTests = new Map();
+let runningTestId = null; // Id of the test whose browser is currently running
+const WARMUP_SECONDS = parseFloat(process.env.WARMUP_SECONDS ?? '5');
 
 // Initialize DB on start
 initDB();
@@ -73,6 +75,7 @@ app.post('/api/start', async (req, res) => {
     activeTests.set(testRunId, emitter);
 
     // Start background process
+    runningTestId = testRunId;
     (async () => {
       let logger = null;
       let hasError = false; // Track error state
@@ -91,7 +94,11 @@ app.post('/api/start', async (req, res) => {
         try {
           // The logger only saves data between onRecordStart and onRecordStop,
           // i.e. while a page is loading/shown, not during browser launch/close.
-          await runBrowserTest(url, { duration, iterations, auto_scroll, scroll_speed }, (msg) => {
+          await runBrowserTest(url, {
+            duration, iterations, auto_scroll, scroll_speed,
+            warmup_seconds: WARMUP_SECONDS,
+            warmup_url: `http://localhost:${PORT}/getting-ready.html`,
+          }, (msg) => {
             console.log(`[Browser]: ${msg}`);
             emitter.emit('log', msg);
           }, {
@@ -121,6 +128,7 @@ app.post('/api/start', async (req, res) => {
         emitter.emit('log', `Critical Error: ${err.message}`);
         emitter.emit('error', err.message);
       } finally {
+        if (runningTestId === testRunId) runningTestId = null;
         // Wait a moment before cleaning up
         setTimeout(() => activeTests.delete(testRunId), 60000);
       }
@@ -177,7 +185,10 @@ app.get('/api/status/:id', (req, res) => {
 
 app.get('/api/runs', async (req, res) => {
   try {
-    const result = await pool.query('SELECT * FROM test_runs ORDER BY start_time DESC LIMIT 20');
+    const result = await pool.query(`
+      SELECT r.*,
+        (SELECT count(*) FROM measurements m WHERE m.test_run_id = r.id)::int AS measurement_count
+      FROM test_runs r ORDER BY start_time DESC LIMIT 20`);
     res.json(result.rows);
   } catch (err) {
     console.error(err);
@@ -200,6 +211,38 @@ app.get('/api/results/:id', async (req, res) => {
       run: runRes.rows[0],
       measurements: measurementsRes.rows
     });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Internal Server Error' });
+  }
+});
+
+// Admin page (no authentication yet: anyone who can reach the server can use it)
+app.get('/admin', (req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'admin.html'));
+});
+
+app.get('/api/admin/stats', async (req, res) => {
+  try {
+    const result = await pool.query(`
+      SELECT (SELECT count(*) FROM test_runs)::int AS runs,
+             (SELECT count(*) FROM measurements)::int AS measurements`);
+    res.json({ ...result.rows[0], testRunning: runningTestId !== null });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Internal Server Error' });
+  }
+});
+
+// Delete all runs and measurements. Tables are kept, ids restart at 1.
+app.post('/api/admin/clear', async (req, res) => {
+  if (runningTestId !== null) {
+    return res.status(409).json({ error: `Test ${runningTestId} is running. Wait until it has finished.` });
+  }
+  try {
+    await pool.query('TRUNCATE measurements, test_runs RESTART IDENTITY');
+    console.log('Database cleared from admin page');
+    res.json({ success: true });
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Internal Server Error' });

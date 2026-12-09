@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin - Weaving the Web Analyzer</title>
+    <link rel="stylesheet" href="/style.css">
+    <style>
+        .danger {
+            background: #c0392b;
+        }
+
+        .danger:hover {
+            background: #a93226;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="container">
+        <h1>Admin</h1>
+
+        <div class="stats">
+            <div class="stat-item">
+                <div class="stat-value" id="runCount">-</div>
+                <div>Test runs</div>
+            </div>
+            <div class="stat-item">
+                <div class="stat-value" id="measurementCount">-</div>
+                <div>Measurements</div>
+            </div>
+        </div>
+
+        <h2>Clear database</h2>
+        <p>Deletes all test runs and their measurements, including baselines. This cannot be undone.</p>
+        <button type="button" id="clearBtn" class="danger">Clear database</button>
+
+        <div id="status"></div>
+
+        <button onclick="window.location.href='/index.html'" style="margin-top: 20px;">Back to analyzer</button>
+    </div>
+
+    <script>
+        const clearBtn = document.getElementById('clearBtn');
+        const statusDiv = document.getElementById('status');
+
+        function showStatus(type, text) {
+            statusDiv.className = `status ${type}`;
+            statusDiv.style.display = 'block';
+            statusDiv.textContent = text;
+        }
+
+        async function loadStats() {
+            try {
+                const res = await fetch('/api/admin/stats');
+                const stats = await res.json();
+                if (!res.ok) throw new Error(stats.error || 'Failed to load stats');
+                document.getElementById('runCount').innerText = stats.runs;
+                document.getElementById('measurementCount').innerText = stats.measurements;
+                clearBtn.disabled = stats.testRunning;
+                if (stats.testRunning) showStatus('loading', 'A test is running. Clearing is possible once it has finished.');
+            } catch (err) {
+                showStatus('error', err.message);
+            }
+        }
+
+        clearBtn.addEventListener('click', async () => {
+            if (!confirm('Delete all test runs and measurements? This cannot be undone.')) return;
+            clearBtn.disabled = true;
+            try {
+                const res = await fetch('/api/admin/clear', { method: 'POST' });
+                const result = await res.json();
+                if (!res.ok) throw new Error(result.error || 'Failed to clear database');
+                showStatus('success', 'Database cleared.');
+            } catch (err) {
+                showStatus('error', err.message);
+            } finally {
+                clearBtn.disabled = false;
+                loadStats();
+            }
+        });
+
+        loadStats();
+    </script>
+</body>
+
+</html>

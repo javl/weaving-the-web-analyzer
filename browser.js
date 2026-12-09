@@ -9,6 +9,8 @@ const { exec } = require('child_process');
  * @param {number} options.iterations - Number of times to load the page
  * @param {boolean} options.auto_scroll - Whether to scroll the page
  * @param {number} options.scroll_speed - Scroll speed in pixels per second
+ * @param {string} options.warmup_url - Page shown (not measured) while the browser warms up
+ * @param {number} options.warmup_seconds - How long to wait after launch before measuring
  * @param {function} onLog - Callback for log messages
  * @param {object} hooks
  * @param {function} hooks.onRecordStart - Called right before each page load
@@ -49,6 +51,22 @@ async function runBrowserTest(url, options = {}, onLog = console.log, hooks = {}
     await page.setCacheEnabled(false); // Disable caching
     // Hide the cursor (we won't use it on the display)
     await page.addStyleTag({ content: '* { cursor: none !important; }' });
+
+    // Chromium keeps using extra power for a moment after launch. Show a
+    // static page and wait before measuring, so this isn't counted in the
+    // first iteration.
+    const warmup_seconds = options.warmup_seconds ?? 5;
+    if (warmup_seconds > 0) {
+      onLog(`Warming up browser (${warmup_seconds}s)...`);
+      if (options.warmup_url) {
+        try {
+          await page.goto(options.warmup_url, { waitUntil: 'load' });
+        } catch (err) {
+          onLog(`Could not load warm-up page: ${err.message}`);
+        }
+      }
+      await new Promise(r => setTimeout(r, warmup_seconds * 1000));
+    }
 
     for (let i = 0; i < iterations; i++) {
       onLog(`Iteration ${i + 1}/${iterations}`);

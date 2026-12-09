@@ -73,7 +73,7 @@
         }
 
         function selectAllRuns() {
-            document.querySelectorAll('#compareSelectCheckboxes input[type="checkbox"]')
+            document.querySelectorAll('#compareSelectCheckboxes input[type="checkbox"]:not(:disabled)')
                 .forEach(cb => setCheckbox(cb, true));
         }
 
@@ -110,7 +110,8 @@
 
         function formatRunLabel(run) {
             const d = new Date(run.start_time);
-            return `${d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })} ${d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })} - ${run.url}`;
+            const noData = run.measurement_count === 0 ? ' (no data)' : '';
+            return `${d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })} ${d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })} - ${run.url}${noData}`;
         }
 
         async function loadRunList() {
@@ -123,9 +124,13 @@
                 runs.forEach(run => {
                     if (run.id == currentTestId) return;
 
+                    // Runs without measurements can't be drawn or compared
+                    const hasData = run.measurement_count !== 0;
+
                     const option = document.createElement('option');
                     option.value = run.id;
                     option.textContent = formatRunLabel(run);
+                    option.disabled = !hasData;
                     select.appendChild(option);
 
                     const choiceContainer = document.createElement('div');
@@ -134,6 +139,7 @@
                     checkbox.type = 'checkbox';
                     checkbox.value = run.id;
                     checkbox.id = `compare-${run.id}`;
+                    checkbox.disabled = !hasData;
                     checkbox.onchange = (e) => {
                         if (e.target.checked) {
                             addComparison(run.id);

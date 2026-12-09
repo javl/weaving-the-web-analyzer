@@ -53,7 +53,7 @@
 
                     const optionBtn = document.createElement('option');
                     optionBtn.classList.add('option-btn')
-                    optionBtn.textContent = `${new Date(run.start_time).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })} ${new Date(run.start_time).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })} - ${run.url}`;
+                    optionBtn.textContent = `${new Date(run.start_time).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })} ${new Date(run.start_time).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })} - ${run.url}${run.measurement_count === 0 ? ' (no data)' : ''}`;
                     optionBtn.onclick = async () => {
                         window.location.href = `results.html?id=${run.id}`;
                     };
