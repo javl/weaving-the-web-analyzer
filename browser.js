@@ -79,8 +79,33 @@ async function runBrowserTest(url, options = {}, onLog = console.log, hooks = {}
       await new Promise(r => setTimeout(r, warmup_seconds * 1000));
     }
 
+    // Every iteration should load the page like a first visit. Remember all
+    // origins the page talks to (third parties included) so their cookies
+    // and storage can be cleared between iterations.
+    const client = await page.createCDPSession();
+    const origins = new Set();
+    page.on('request', (req) => {
+      try {
+        const { origin } = new URL(req.url());
+        if (origin.startsWith('http')) origins.add(origin);
+      } catch { }
+    });
+
     for (let i = 0; i < iterations; i++) {
       onLog(`Iteration ${i + 1}/${iterations}`);
+
+      if (i > 0) {
+        // Leave the page first so it can't write storage again (unload
+        // handlers), then clear. Go back to the warm-up page so every
+        // iteration starts from the same page as the first. Not measured.
+        await page.goto(options.warmup_url || 'about:blank').catch(() => page.goto('about:blank'));
+        await client.send('Network.clearBrowserCookies');
+        for (const origin of origins) {
+          await client.send('Storage.clearDataForOrigin', { origin, storageTypes: 'all' })
+            .catch(err => onLog(`Could not clear storage for ${origin}: ${err.message}`));
+        }
+        origins.clear();
+      }
 
       onRecordStart(i);
       try {
