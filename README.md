@@ -180,3 +180,61 @@ or running logs:
 ```bash
 sudo journalctl -u power-analyzer.service -f
 ```
+
+## HTTPS with a custom domain (Caddy)
+
+To reach the tool at `https://analyzer.jaspervanloenen.com` instead of `http://192.168.2.27:3000`, Caddy runs as a reverse proxy in front of the app. It gets a real Let's Encrypt certificate using the Cloudflare DNS challenge, so the Pi does not need to be reachable from the internet. The domain only works for devices on the same network as the Pi.
+
+1. **Cloudflare DNS record**:
+   - In the Cloudflare dashboard for `jaspervanloenen.com`, go to DNS and add a record:
+     - Type: `A`
+     - Name: `analyzer`
+     - IPv4 address: the Pi's local IP (`192.168.2.27`)
+     - Proxy status: **DNS only** (grey cloud). Cloudflare's proxy cannot reach a private IP.
+   - Give the Pi a fixed IP (DHCP reservation in the router) so the record stays correct.
+
+2. **Cloudflare API token**:
+   - Go to My Profile > API Tokens > Create Token and use the **Edit zone DNS** template.
+   - Limit it to the zone `jaspervanloenen.com` and copy the token.
+
+3. **Install Caddy** from the official repository (the Debian package cannot load plugins), then add the Cloudflare DNS plugin:
+   ```bash
+   sudo apt install -y debian-keyring debian-archive-keyring apt-transport-https curl
+   curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' | sudo gpg --dearmor -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
+   curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' | sudo tee /etc/apt/sources.list.d/caddy-stable.list
+   sudo apt update && sudo apt install -y caddy
+   sudo caddy add-package github.com/caddy-dns/cloudflare
+   sudo apt-mark hold caddy
+   ```
+   `apt-mark hold` prevents `apt upgrade` from replacing Caddy with a build without the plugin. To update Caddy later, use `sudo caddy upgrade` (keeps plugins).
+
+4. **Give Caddy the API token** (paste the token without quotes or braces):
+   ```bash
+   sudo mkdir -p /etc/systemd/system/caddy.service.d
+   printf '[Service]\nEnvironment=CLOUDFLARE_API_TOKEN=%s\n' 'PASTE_TOKEN_HERE' | sudo tee /etc/systemd/system/caddy.service.d/override.conf >/dev/null
+   sudo chmod 600 /etc/systemd/system/caddy.service.d/override.conf
+   sudo systemctl daemon-reload
+   ```
+
+5. **Configure Caddy**: replace the contents of `/etc/caddy/Caddyfile` with:
+   ```
+   analyzer.jaspervanloenen.com {
+       tls {
+           dns cloudflare {env.CLOUDFLARE_API_TOKEN}
+       }
+       reverse_proxy localhost:3000
+   }
+   ```
+
+6. **Start Caddy and check the logs**:
+   ```bash
+   sudo systemctl restart caddy
+   sudo journalctl -u caddy -f
+   ```
+   Wait for `certificate obtained successfully`, then open `https://analyzer.jaspervanloenen.com`.
+
+### Troubleshooting
+
+- **`API token '' appears invalid`**: the token is not reaching Caddy. Check that `/etc/systemd/system/caddy.service.d/override.conf` exists, then run `sudo systemctl daemon-reload && sudo systemctl restart caddy`.
+- **502 Bad Gateway / `dial tcp [::1]:3000: connect: connection refused`**: Caddy works, but the app is not running. Check `sudo systemctl status power-analyzer.service`.
+- **Domain does not resolve**: run `dig analyzer.jaspervanloenen.com` on a device in the network. If there is no answer, the router probably blocks DNS answers pointing to private IPs ("DNS rebinding protection"); whitelist the domain in the router settings.
