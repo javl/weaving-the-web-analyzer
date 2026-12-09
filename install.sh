@@ -284,8 +284,22 @@ for dir in /etc/xdg/lxsession/*/; do
   info "Hid taskbar for session $session"
 done
 
-# Set the QR code wallpaper on login (created in step 8)
 mkdir -p "$RUN_HOME/.config/autostart"
+
+# The default X11 session starts `xcompmgr -aR` (via cmstart). Automatic
+# server-side compositing ignores window alpha, so the transparent Electron
+# overlay renders black. Override with client-side compositing.
+cat > "$RUN_HOME/.config/autostart/xcompmgr.desktop" <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=xcompmgr
+Comment=Client-side compositing so the Electron overlay can be transparent
+NoDisplay=true
+Exec=xcompmgr -n
+EOF
+info "Wrote ~/.config/autostart/xcompmgr.desktop (transparent overlay)"
+
+# Set the QR code wallpaper on login (created in step 8)
 cat > "$RUN_HOME/.config/autostart/weaving-the-web-wallpaper.desktop" <<EOF
 [Desktop Entry]
 Type=Application
