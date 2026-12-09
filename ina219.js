@@ -77,11 +77,23 @@ class INA219 {
 
     // Config: BVOLTAGERANGE=32V, GAIN=8(320mV), BADC/SADC=12bit, MODE=SandBContinuous
     // 001 11 0011 0011 111 -> 0x399F
-    const config = 0x399F;
-    await this.writeRegister(REG_CONFIG, config);
+    this.configValue = 0x399F;
+    await this.writeRegister(REG_CONFIG, this.configValue);
 
     this.currentLSB = 0.1; // mA
     this.powerLSB = 2.0; // 20 * CurrentLSB = 2.0 mW
+  }
+
+  // The chip resets to calibration 0 after e.g. a power glitch. Current and
+  // power then read 0 while bus voltage still looks fine. Read the registers
+  // back and recalibrate if they changed. Returns true if it recalibrated.
+  async checkCalibration() {
+    const cal = await this.readRegister(REG_CALIBRATION);
+    const config = await this.readRegister(REG_CONFIG);
+    if (cal === this.calValue && config === this.configValue) return false;
+    console.warn(`INA219 lost its settings (calibration 0x${cal.toString(16)}, config 0x${config.toString(16)}), recalibrating`);
+    await this.calibrate32V2A();
+    return true;
   }
 
   async getBusVoltage_V() {

@@ -110,7 +110,8 @@
 
         function formatRunLabel(run) {
             const d = new Date(run.start_time);
-            const noData = run.measurement_count === 0 ? ' (no data)' : '';
+            const noData = run.measurement_count === 0 ? ' (no data)'
+                : run.max_power_mw <= 0 ? ' (zero power)' : '';
             return `${d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })} ${d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })} - ${run.url}${noData}`;
         }
 
@@ -124,8 +125,9 @@
                 runs.forEach(run => {
                     if (run.id == currentTestId) return;
 
-                    // Runs without measurements can't be drawn or compared
-                    const hasData = run.measurement_count !== 0;
+                    // Runs without measurements can't be drawn or compared.
+                    // All-zero runs come from a sensor that lost its calibration.
+                    const hasData = run.measurement_count !== 0 && run.max_power_mw > 0;
 
                     const option = document.createElement('option');
                     option.value = run.id;
@@ -238,6 +240,9 @@
                 return;
             }
             const powers = measurements.map(m => m.power_mw);
+            if (powers.every(p => p <= 0)) {
+                document.getElementById('meta').innerHTML += '<p class="error">All samples read 0 mW: the sensor probably lost its calibration. This run is not usable.</p>';
+            }
             const avgPower = powers.reduce((a, b) => a + b, 0) / powers.length;
             const maxPower = Math.max(...powers);
 

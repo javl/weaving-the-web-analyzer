@@ -57,6 +57,12 @@ app.get('/api/overlay', (req, res) => {
   });
 });
 
+// Tell the running test (if any) that the sensor had to be recalibrated
+overlayEmitter.on('recalibrated', () => {
+  const emitter = activeTests.get(runningTestId);
+  if (emitter) emitter.emit('log', 'Warning: INA219 lost its calibration and was recalibrated. Some samples may read 0 mW.');
+});
+
 // "baseline" as URL measures the getting-ready page. It is served by this
 // server, so use localhost: the UI may be opened through another address.
 const BASELINE_URL = `http://localhost:${PORT}/getting-ready.html`;
@@ -120,6 +126,16 @@ app.post('/api/start', async (req, res) => {
           overlayEmitter.emit('stopTest');
           console.log('Stopping logger...');
           emitter.emit('log', 'Stopping logger...');
+        }
+
+        // A sensor that lost its calibration reads 0 mW for everything
+        const check = await pool.query(
+          'SELECT count(*)::int AS n, max(power_mw) AS max_power FROM measurements WHERE test_run_id = $1',
+          [testRunId]
+        );
+        const { n, max_power } = check.rows[0];
+        if (n > 0 && max_power <= 0) {
+          emitter.emit('log', `Warning: all ${n} samples read 0 mW. The sensor probably lost its calibration; this run is not usable.`);
         }
 
         if (hasError) {
@@ -193,7 +209,8 @@ app.get('/api/runs', async (req, res) => {
   try {
     const result = await pool.query(`
       SELECT r.*,
-        (SELECT count(*) FROM measurements m WHERE m.test_run_id = r.id)::int AS measurement_count
+        (SELECT count(*) FROM measurements m WHERE m.test_run_id = r.id)::int AS measurement_count,
+        (SELECT max(power_mw) FROM measurements m WHERE m.test_run_id = r.id) AS max_power_mw
       FROM test_runs r ORDER BY start_time DESC LIMIT 20`);
     res.json(result.rows);
   } catch (err) {

@@ -10,6 +10,7 @@ const I2C_ADDRESS = parseInt(process.env.I2C_ADDRESS || 0x40, 10);
 const INTERVAL_MS = parseInt(process.env.INTERVAL_MS || '50', 10);
 const FAKE_SENSOR = process.env.FAKE_SENSOR === 'true';
 const RETRY_MS = 5000; // Wait between sensor connection attempts
+const CALIBRATION_CHECK_MS = 1000; // How often to check the INA219 kept its calibration
 
 const overlayEmitter = new EventEmitter(); // Event emitter for overlay updates
 
@@ -18,6 +19,7 @@ class FakeINA219 {
   constructor() { }
   async connect() { console.log('Fake Sensor Connected'); }
   async close() { console.log('Fake Sensor Closed'); }
+  async checkCalibration() { return false; }
   async getBusVoltage_V() { return 5.0 + (Math.random() - 0.5) * 0.1; }
   async getShuntVoltage_mV() { return 50 + (Math.random() - 0.5) * 5; }
   async getCurrent_mA() { return 500 + (Math.random() - 0.5) * 50; }
@@ -54,9 +56,20 @@ async function main() {
     console.log(`Sensor connected (Fake: ${FAKE_SENSOR})`);
 
     let testRunId = null; // Id of the running test, null when no test is running
+    let lastCalibrationCheck = 0;
+    let busy = false; // Skip a tick if the previous one hasn't finished
 
     const loop = setInterval(async () => {
+      if (busy) return;
+      busy = true;
       try {
+        if (Date.now() - lastCalibrationCheck >= CALIBRATION_CHECK_MS) {
+          lastCalibrationCheck = Date.now();
+          if (await ina219.checkCalibration()) {
+            overlayEmitter.emit('recalibrated');
+          }
+        }
+
         const voltage = await ina219.getBusVoltage_V();
         const current = await ina219.getCurrent_mA();
         const power = await ina219.getPower_mW();
@@ -73,6 +86,8 @@ async function main() {
         }
       } catch (err) {
         console.error('Error in measurement loop:', err);
+      } finally {
+        busy = false;
       }
     }, INTERVAL_MS);
 
