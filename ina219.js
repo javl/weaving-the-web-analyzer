@@ -1,5 +1,4 @@
 const i2c = require('i2c-bus');
-const { execSync } = require('child_process');
 
 const REG_CONFIG = 0x00;
 const REG_SHUNT_VOLTAGE = 0x01;
@@ -10,22 +9,6 @@ const REG_CALIBRATION = 0x05;
 
 class INA219 {
   constructor(busNumber = 13, address = 0x40) {
-
-    try {
-      const output = execSync('sudo i2cdetect -l', { encoding: 'utf8' });
-      const lines = output.split('\n');
-      const i2cLine = lines.find(line => line.includes('i2c@0'));
-      if (i2cLine) {
-        const match = i2cLine.match(/i2c-(\d+)/);
-        if (match) {
-          busNumber = parseInt(match[1], 10);
-          console.log("i2c bus detected: ", busNumber);
-        }
-      }
-    } catch (error) {
-      console.error('Error detecting I2C bus:', error);
-    }
-
     this.busNumber = busNumber;
     this.address = address;
     this.bus = null;

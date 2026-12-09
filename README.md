@@ -24,6 +24,47 @@ npm install
 
 Note: the `nodejs` package from the default Raspberry Pi OS repositories lags behind (Bookworm ships v18, which is end-of-life); use NodeSource as shown above.
 
+## Enable I2C (with HyperPixel 4)
+
+The INA219 power sensor is read over I2C. The HyperPixel 4 display uses almost all GPIO pins (including the regular I2C pins GPIO2/3 and the SPI pins), so the standard I2C interface must stay **off**. Instead, the HyperPixel overlay creates its own software I2C bus (bus 13 on a Pi 5), available on the I2C header on the back of the display. Connect the INA219 there.
+
+1. **Keep the conflicting interfaces disabled** in `sudo raspi-config` > Interface Options:
+
+   | Option              | Setting |
+   |---------------------|---------|
+   | I2C                 | No      |
+   | SPI                 | No      |
+   | Serial Port (hardware) | No   |
+   | 1-Wire              | No      |
+
+   `/boot/firmware/config.txt` should contain:
+   ```
+   dtparam=i2c_arm=off
+   dtparam=spi=off
+   dtoverlay=vc4-kms-v3d
+   dtoverlay=vc4-kms-dpi-hyperpixel4
+   dtparam=rotate=90,touchscreen-swapped-x-y,touchscreen-inverted-x
+   ```
+
+2. **Load the `i2c-dev` module** so `/dev/i2c-*` device files are created (enabling I2C in raspi-config would also do this, but it turns on the conflicting `i2c_arm` pins):
+   ```bash
+   echo i2c-dev | sudo tee /etc/modules-load.d/i2c-dev.conf
+   sudo modprobe i2c-dev
+   ```
+
+3. **Check the sensor** (optional):
+   ```bash
+   sudo apt install -y i2c-tools
+   ls /dev/i2c*
+   sudo i2cdetect -y 13
+   ```
+   The INA219 should show up at address `40`. If the bus number differs, set `I2C_BUS` in `.env`.
+
+4. **Fix the hostname warning** (optional): if `sudo` prints `unable to resolve host analyzer`, add the hostname to `/etc/hosts`:
+   ```
+   127.0.1.1   analyzer
+   ```
+
 ## Setting Up the PostgreSQL Database
 
 Follow these steps to set up the PostgreSQL database for this project:
@@ -76,7 +117,13 @@ Follow these steps to set up the PostgreSQL database for this project:
    - Type `exit` to return to your regular user.
 
 8. **Update the Project Configuration**:
-   - Rename or duplicate the `.env.example` file to `.env` and update the `DATABASE_URL` variable
+   - Rename or duplicate the `.env.example` file to `.env` and update the variables:
+
+     | Variable       | Description |
+     |----------------|-------------|
+     | `DATABASE_URL` | `postgresql://web_user:your_password@localhost/weaving_the_web`, using the password from step 5 |
+     | `FAKE_SENSOR`  | `true` to generate fake readings (no sensor needed), `false` on the Pi with the INA219 connected |
+     | `I2C_BUS`      | I2C bus the INA219 is on (default `13`, the HyperPixel bus) |
 
 9.  **Test the Connection**:
    - Run the project and ensure it connects to the database successfully.
