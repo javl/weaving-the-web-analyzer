@@ -1,3 +1,29 @@
+## Install Node.js
+
+Node.js (v18 or newer, v22 LTS recommended) is required to run the server and overlay. Install it from NodeSource so `node` ends up at `/usr/bin/node` (used by the systemd service below):
+
+```bash
+sudo apt update
+sudo apt install -y curl ca-certificates build-essential python3
+curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
+sudo apt install -y nodejs
+```
+
+`build-essential` and `python3` are needed to compile the native `i2c-bus` module.
+
+Check the install:
+```bash
+node -v
+npm -v
+```
+
+Then install the project dependencies from the project folder:
+```bash
+npm install
+```
+
+Note: the `nodejs` package from the default Raspberry Pi OS repositories lags behind (Bookworm ships v18, which is end-of-life); use NodeSource as shown above.
+
 ## Setting Up the PostgreSQL Database
 
 Follow these steps to set up the PostgreSQL database for this project:
