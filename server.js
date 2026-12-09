@@ -88,22 +88,22 @@ app.post('/api/start', async (req, res) => {
           FAKE_SENSOR: process.env.FAKE_SENSOR
         };
 
-        overlayEmitter.emit('startTest', testRunId); // Notify logger to start saving data
-
         try {
-          // Give logger a moment to start
-          await new Promise(r => setTimeout(r, 1000));
-
+          // The logger only saves data between onRecordStart and onRecordStop,
+          // i.e. while a page is loading/shown, not during browser launch/close.
           await runBrowserTest(url, { duration, iterations, auto_scroll, scroll_speed }, (msg) => {
             console.log(`[Browser]: ${msg}`);
             emitter.emit('log', msg);
+          }, {
+            onRecordStart: () => overlayEmitter.emit('startTest', testRunId),
+            onRecordStop: () => overlayEmitter.emit('stopTest'),
           });
         } catch (err) {
           console.error('Browser test failed:', err);
           emitter.emit('log', `Browser Error: ${err.message}`);
           hasError = true;
         } finally {
-          // Notify logger to stop saving data
+          // Make sure the logger stops saving data, also when the test failed
           overlayEmitter.emit('stopTest');
           console.log('Stopping logger...');
           emitter.emit('log', 'Stopping logger...');

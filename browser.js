@@ -10,8 +10,15 @@ const { exec } = require('child_process');
  * @param {boolean} options.auto_scroll - Whether to scroll the page
  * @param {number} options.scroll_speed - Scroll speed in pixels per second
  * @param {function} onLog - Callback for log messages
+ * @param {object} hooks
+ * @param {function} hooks.onRecordStart - Called right before each page load
+ * @param {function} hooks.onRecordStop - Called after each iteration's dwell time
+ *   Only the time between these calls is measured, so browser launch and
+ *   close are not part of the results.
  */
-async function runBrowserTest(url, options = {}, onLog = console.log) {
+async function runBrowserTest(url, options = {}, onLog = console.log, hooks = {}) {
+  const onRecordStart = hooks.onRecordStart || (() => { });
+  const onRecordStop = hooks.onRecordStop || (() => { });
   const duration = options.duration || 10;
   const iterations = options.iterations || 1;
   const scroll_speed = options.scroll_speed ?? 50;
@@ -46,18 +53,23 @@ async function runBrowserTest(url, options = {}, onLog = console.log) {
     for (let i = 0; i < iterations; i++) {
       onLog(`Iteration ${i + 1}/${iterations}`);
 
-      // wait until the page is idle
-      await page.goto(url, { waitUntil: 'networkidle0' });
+      onRecordStart(i);
+      try {
+        // wait until the page is idle
+        await page.goto(url, { waitUntil: 'networkidle0' });
 
-      if (auto_scroll) {
-        // Slowly scroll down the page to trigger any lazy loading
-        const startTime = Date.now();
-        while (Date.now() - startTime < duration * 1000) {
-          await page.evaluate((scroll_speed) => window.scrollBy(0, scroll_speed / 10), scroll_speed);
-          await new Promise(r => setTimeout(r, 100));
+        if (auto_scroll) {
+          // Slowly scroll down the page to trigger any lazy loading
+          const startTime = Date.now();
+          while (Date.now() - startTime < duration * 1000) {
+            await page.evaluate((scroll_speed) => window.scrollBy(0, scroll_speed / 10), scroll_speed);
+            await new Promise(r => setTimeout(r, 100));
+          }
+        } else {
+          await new Promise(r => setTimeout(r, duration * 1000));
         }
-      } else {
-        await new Promise(r => setTimeout(r, duration * 1000));
+      } finally {
+        onRecordStop(i);
       }
     }
   } catch (err) {

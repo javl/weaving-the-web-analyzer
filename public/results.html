@@ -40,7 +40,7 @@
             <div class="stat-item" id="overheadStats"
                 style="display:none; background: #ffeaa7; padding: 5px; border-radius: 4px;">
                 <div class="stat-value" id="overhead">-</div>
-                <div>Overhead (mW)</div>
+                <div id="overheadLabel">Overhead (mW)</div>
             </div>
         </div>
 
@@ -54,7 +54,10 @@
         const currentTestId = urlParams.get('id');
         let chart = null;
         let currentRunData = null;
-        let renderCharts = [];
+        // Comparison runs in the order they were selected. The main run is
+        // kept separately so it is always the first (highlighted) dataset.
+        let comparisons = [];
+        const pendingComparisons = new Set(); // ids being fetched, prevents double adds
 
         if (!currentTestId) {
             document.getElementById('meta').textContent = 'No Test ID provided.';
@@ -62,24 +65,21 @@
             initPage();
         }
 
+        function setCheckbox(checkbox, checked) {
+            if (checkbox.checked !== checked) {
+                checkbox.checked = checked;
+                checkbox.dispatchEvent(new Event('change'));
+            }
+        }
+
         function selectAllRuns() {
-            const checkboxes = document.querySelectorAll('#compareSelectCheckboxes input[type="checkbox"]');
-            checkboxes.forEach(checkbox => {
-                if (!checkbox.checked) {
-                    checkbox.checked = true;
-                    checkbox.dispatchEvent(new Event('change'));
-                }
-            });
+            document.querySelectorAll('#compareSelectCheckboxes input[type="checkbox"]')
+                .forEach(cb => setCheckbox(cb, true));
         }
 
         function deselectAllRuns() {
-            const checkboxes = document.querySelectorAll('#compareSelectCheckboxes input[type="checkbox"]');
-            checkboxes.forEach(checkbox => {
-                if (checkbox.checked) {
-                    checkbox.checked = false;
-                    checkbox.dispatchEvent(new Event('change'));
-                }
-            });
+            document.querySelectorAll('#compareSelectCheckboxes input[type="checkbox"]')
+                .forEach(cb => setCheckbox(cb, false));
         }
 
         async function initPage() {
@@ -100,12 +100,17 @@
                 currentRunData = data;
                 renderMeta(data.run);
                 renderStats(data.measurements);
-                renderCharts.push(data);
                 renderChart();
+                updateOverhead();
             } catch (err) {
                 console.error(err);
                 alert('Failed to load data');
             }
+        }
+
+        function formatRunLabel(run) {
+            const d = new Date(run.start_time);
+            return `${d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })} ${d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })} - ${run.url}`;
         }
 
         async function loadRunList() {
@@ -116,119 +121,100 @@
                 const selectBoxes = document.getElementById('compareSelectCheckboxes');
 
                 runs.forEach(run => {
-                    if (run.id != currentTestId) {
-                        const option = document.createElement('option');
-                        option.value = run.id;
-                        option.textContent = `${new Date(run.start_time).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })} ${new Date(run.start_time).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })} - ${run.url}`;
-                        select.appendChild(option);
+                    if (run.id == currentTestId) return;
 
-                        const choiceContainer = document.createElement('div');
-                        choiceContainer.classList.add('compare-choice');
-                        const checkbox = document.createElement('input');
-                        checkbox.type = 'checkbox';
-                        checkbox.value = run.id;
-                        checkbox.id = `compare-${run.id}`;
-                        choiceContainer.appendChild(checkbox);
+                    const option = document.createElement('option');
+                    option.value = run.id;
+                    option.textContent = formatRunLabel(run);
+                    select.appendChild(option);
 
-                        checkbox.onchange = async (e) => {
-                            const checked = e.target.checked;
-                            if (checked) {
-                                await addComparison(run.id);
-                            } else {
-                                renderCharts = renderCharts.filter(d => d.run.id != run.id);
-                                renderChart();
-                                if (renderCharts.length <= 1) {
-                                    document.getElementById('overheadStats').style.display = 'none';
-                                }
-                            }
-                        };
+                    const choiceContainer = document.createElement('div');
+                    choiceContainer.classList.add('compare-choice');
+                    const checkbox = document.createElement('input');
+                    checkbox.type = 'checkbox';
+                    checkbox.value = run.id;
+                    checkbox.id = `compare-${run.id}`;
+                    checkbox.onchange = (e) => {
+                        if (e.target.checked) {
+                            addComparison(run.id);
+                        } else {
+                            removeComparison(run.id);
+                        }
+                    };
+                    choiceContainer.appendChild(checkbox);
 
-                        const label = document.createElement('label');
-                        label.htmlFor = `compare-${run.id}`;
-                        label.innerText = `${new Date(run.start_time).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })} ${new Date(run.start_time).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })} - ${run.url}`;
-                        choiceContainer.appendChild(label);
-                        selectBoxes.appendChild(choiceContainer);
-
-                    }
+                    const label = document.createElement('label');
+                    label.htmlFor = checkbox.id;
+                    label.innerText = formatRunLabel(run);
+                    choiceContainer.appendChild(label);
+                    selectBoxes.appendChild(choiceContainer);
                 });
 
-                select.addEventListener('change', async (e) => {
-                    const compareId = e.target.value;
-                    if (compareId) {
-                        await loadComparison(compareId);
-                    } else {
-                        renderCharts = [currentRunData];
-                        renderChart();
-                    }
+                // The dropdown is a shortcut for ticking the matching checkbox,
+                // so both controls share one list of selected runs.
+                select.addEventListener('change', (e) => {
+                    const checkbox = document.getElementById(`compare-${e.target.value}`);
+                    if (checkbox) setCheckbox(checkbox, true);
+                    select.value = '';
                 });
             } catch (err) {
                 console.error('Failed to load runs list', err);
             }
         }
 
-        async function loadComparison(id) {
+        async function addComparison(id) {
+            if (pendingComparisons.has(id) || comparisons.some(d => d.run.id == id)) return;
+            pendingComparisons.add(id);
             try {
                 const res = await fetch(`/api/results/${id}`);
                 const data = await res.json();
-                renderCharts.push(data);
+                if (data.error) throw new Error(data.error);
+                // Skip if the checkbox was unticked while loading
+                const checkbox = document.getElementById(`compare-${id}`);
+                if (checkbox && !checkbox.checked) return;
+                comparisons.push(data);
                 renderChart();
-
-                // Calculate Overhead
-                if (currentRunData.measurements.length && data.measurements.length) {
-                    const currentAvg = currentRunData.measurements.reduce((a, b) => a + b.power_mw, 0) / currentRunData.measurements.length;
-                    const compareAvg = data.measurements.reduce((a, b) => a + b.power_mw, 0) / data.measurements.length;
-
-                    const overhead = currentAvg - compareAvg;
-                    const overheadEl = document.getElementById('overhead');
-                    const overheadStats = document.getElementById('overheadStats');
-
-                    overheadEl.innerText = overhead.toFixed(2);
-                    overheadStats.style.display = 'block';
-
-                    if (overhead > 0) {
-                        overheadStats.style.background = '#ffeaa7';
-                        overheadEl.style.color = '#d35400';
-                    } else {
-                        overheadStats.style.background = '#d4edda';
-                        overheadEl.style.color = '#155724';
-                    }
-                }
+                updateOverhead();
             } catch (err) {
                 console.error(err);
                 alert('Failed to load comparison data');
+            } finally {
+                pendingComparisons.delete(id);
             }
         }
 
-        async function addComparison(id) {
-            try {
-                const res = await fetch(`/api/results/${id}`);
-                const data = await res.json();
-                renderCharts.push(data);
-                renderChart();
+        function removeComparison(id) {
+            comparisons = comparisons.filter(d => d.run.id != id);
+            renderChart();
+            updateOverhead();
+        }
 
-                // Calculate Overhead
-                if (currentRunData.measurements.length && data.measurements.length) {
-                    const currentAvg = currentRunData.measurements.reduce((a, b) => a + b.power_mw, 0) / currentRunData.measurements.length;
-                    const compareAvg = data.measurements.reduce((a, b) => a + b.power_mw, 0) / data.measurements.length;
+        function averagePower(measurements) {
+            return measurements.reduce((a, b) => a + b.power_mw, 0) / measurements.length;
+        }
 
-                    const overhead = currentAvg - compareAvg;
-                    const overheadEl = document.getElementById('overhead');
-                    const overheadStats = document.getElementById('overheadStats');
+        // Overhead of the main run compared to the most recently selected comparison run
+        function updateOverhead() {
+            const overheadStats = document.getElementById('overheadStats');
+            const reference = comparisons[comparisons.length - 1];
+            if (!currentRunData || !reference
+                || !currentRunData.measurements.length || !reference.measurements.length) {
+                overheadStats.style.display = 'none';
+                return;
+            }
 
-                    overheadEl.innerText = overhead.toFixed(2);
-                    overheadStats.style.display = 'block';
+            const overhead = averagePower(currentRunData.measurements) - averagePower(reference.measurements);
+            const overheadEl = document.getElementById('overhead');
+            overheadEl.innerText = overhead.toFixed(2);
+            document.getElementById('overheadLabel').innerText = `Overhead vs run ${reference.run.id} (mW)`;
+            overheadStats.style.display = 'block';
 
-                    if (overhead > 0) {
-                        overheadStats.style.background = '#ffeaa7';
-                        overheadEl.style.color = '#d35400';
-                    } else {
-                        overheadStats.style.background = '#d4edda';
-                        overheadEl.style.color = '#155724';
-                    }
-                }
-            } catch (err) {
-                console.error(err);
-                alert('Failed to load comparison data');
+            if (overhead > 0) {
+                overheadStats.style.background = '#ffeaa7';
+                overheadEl.style.color = '#d35400';
+            } else {
+                overheadStats.style.background = '#d4edda';
+                overheadEl.style.color = '#155724';
             }
         }
 
@@ -276,7 +262,8 @@
                 { border: '#1abc9c', bg: 'rgba(26, 188, 156, 0.1)' },
             ];
 
-            const chartDatasets = renderCharts.map((data, index) => {
+            if (!currentRunData) return; // main run must be dataset 0
+            const chartDatasets = [currentRunData, ...comparisons].map((data, index) => {
                 const isMain = index === 0;
                 const measurements = data.measurements;
                 if (!measurements.length) return null;
@@ -317,7 +304,10 @@
                         },
                         y: {
                             title: { display: true, text: 'Power (mW)' },
-                            beginAtZero: true
+                            // Fit the axis to the data: power never gets near 0 mW,
+                            // so starting at 0 hides the differences between runs
+                            beginAtZero: false,
+                            grace: '5%'
                         }
                     }
                 }
