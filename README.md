@@ -1,3 +1,12 @@
+## Quick install
+
+On a fresh Raspberry Pi OS **with desktop** install (not Lite), clone this repo and run:
+```bash
+./install.sh      # asks before optional steps
+./install.sh -y   # accept all defaults (skips Caddy)
+```
+It runs all the steps below, and switches the desktop to X11 with autologin and the HyperPixel rotated to landscape, so the browser and overlay have a display. Reboot afterwards.
+
 ## Install Node.js
 
 Node.js (v18 or newer, v22 LTS recommended) is required to run the server and overlay. Install it from NodeSource so `node` ends up at `/usr/bin/node` (used by the systemd service below):
@@ -153,18 +162,21 @@ and past the content for the existing power-analyzer.service:
 ```
 [Unit]
 Description=Weaving the Web Power Analyzer
-After=network.target postgresql.service
+After=network.target postgresql.service graphical.target
 
 [Service]
 Type=simple
 User=pi
 WorkingDirectory=/home/pi/weaving-the-web-analyzer
-ExecStart=/usr/bin/node server.js
-Restart=on-failure
+ExecStart=/usr/bin/npm run all
+Restart=always
+RestartSec=5
 Environment=PORT=3000
+Environment=DISPLAY=:0
+Environment=XAUTHORITY=/home/pi/.Xauthority
 
 [Install]
-WantedBy=multi-user.target
+WantedBy=graphical.target
 ```
 
 Then enable the service:

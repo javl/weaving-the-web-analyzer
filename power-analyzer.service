@@ -1,14 +1,17 @@
 [Unit]
 Description=Weaving the Web Power Analyzer
-After=network.target postgresql.service
+After=network.target postgresql.service graphical.target
 
 [Service]
 Type=simple
 User=pi
 WorkingDirectory=/home/pi/weaving-the-web-analyzer
 ExecStart=/usr/bin/npm run all
-Restart=on-failure
+Restart=always
+RestartSec=5
 Environment=PORT=3000
+Environment=DISPLAY=:0
+Environment=XAUTHORITY=/home/pi/.Xauthority
 
 [Install]
-WantedBy=multi-user.target
+WantedBy=graphical.target
