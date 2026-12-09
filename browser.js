@@ -1,6 +1,8 @@
 const puppeteer = require('puppeteer');
 const { exec } = require('child_process');
 
+const GOTO_TIMEOUT_MS = 30000; // Max wait for a page to become network idle
+
 /**
  * Runs the browser test.
  * @param {string} url - The URL to test
@@ -82,8 +84,15 @@ async function runBrowserTest(url, options = {}, onLog = console.log, hooks = {}
 
       onRecordStart(i);
       try {
-        // wait until the page is idle
-        await page.goto(url, { waitUntil: 'networkidle0' });
+        // Wait until the page is idle. Pages with long polling, analytics
+        // beacons or streaming never reach networkidle0; don't fail the
+        // whole test for that, measure what loaded and go on.
+        try {
+          await page.goto(url, { waitUntil: 'networkidle0', timeout: GOTO_TIMEOUT_MS });
+        } catch (err) {
+          if (err.name !== 'TimeoutError') throw err;
+          onLog(`Page did not become network idle within ${GOTO_TIMEOUT_MS / 1000}s, continuing`);
+        }
 
         if (auto_scroll) {
           // Slowly scroll down the page to trigger any lazy loading
