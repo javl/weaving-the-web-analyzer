@@ -12,9 +12,10 @@ image = Image.new('RGB', (800, 480), 'white')
 draw = ImageDraw.Draw(image)
 
 # Get the current IP address
-hostname = socket.gethostname()
+#hostname = socket.gethostname()
 # ip_address = socket.gethostbyname(hostname)
-url = f"http://{hostname}.local:3000"
+#url = f"http://{hostname}.local:3000"
+url = f"https://analyzer.jaspervanloenen.com"
 
 # Generate a QR code with the URL
 qr = qrcode.QRCode(
