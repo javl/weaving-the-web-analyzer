@@ -1,4 +1,20 @@
 const i2c = require('i2c-bus');
+const fs = require('fs');
+
+// Find the HyperPixel's software I2C bus (named "i2c@0"). Its bus number
+// can change between reboots, so look it up in sysfs instead of hardcoding.
+function detectBus() {
+  try {
+    for (const dev of fs.readdirSync('/sys/bus/i2c/devices')) {
+      if (!/^i2c-\d+$/.test(dev)) continue;
+      const name = fs.readFileSync(`/sys/bus/i2c/devices/${dev}/name`, 'utf8').trim();
+      if (name === 'i2c@0') return parseInt(dev.slice(4), 10);
+    }
+  } catch (err) {
+    console.error('Error detecting I2C bus:', err.message);
+  }
+  return null;
+}
 
 const REG_CONFIG = 0x00;
 const REG_SHUNT_VOLTAGE = 0x01;
@@ -102,3 +118,4 @@ class INA219 {
 }
 
 module.exports = INA219;
+module.exports.detectBus = detectBus;

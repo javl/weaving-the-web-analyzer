@@ -26,7 +26,7 @@ Note: the `nodejs` package from the default Raspberry Pi OS repositories lags be
 
 ## Enable I2C (with HyperPixel 4)
 
-The INA219 power sensor is read over I2C. The HyperPixel 4 display uses almost all GPIO pins (including the regular I2C pins GPIO2/3 and the SPI pins), so the standard I2C interface must stay **off**. Instead, the HyperPixel overlay creates its own software I2C bus (bus 13 on a Pi 5), available on the I2C header on the back of the display. Connect the INA219 there.
+The INA219 power sensor is read over I2C. The HyperPixel 4 display uses almost all GPIO pins (including the regular I2C pins GPIO2/3 and the SPI pins), so the standard I2C interface must stay **off**. Instead, the HyperPixel overlay creates its own software I2C bus (named `i2c@0`), available on the I2C header on the back of the display. Connect the INA219 there.
 
 1. **Keep the conflicting interfaces disabled** in `sudo raspi-config` > Interface Options:
 
@@ -55,10 +55,12 @@ The INA219 power sensor is read over I2C. The HyperPixel 4 display uses almost a
 3. **Check the sensor** (optional):
    ```bash
    sudo apt install -y i2c-tools
-   ls /dev/i2c*
-   sudo i2cdetect -y 13
+   sudo i2cdetect -l          # find the bus named i2c@0, e.g. i2c-15
+   sudo i2cdetect -y 15       # use that bus number
    ```
-   The INA219 should show up at address `40`. If the bus number differs, set `I2C_BUS` in `.env`.
+   The INA219 should show up at address `40`.
+
+   Note: the bus number of `i2c@0` can change between reboots (it has been both 13 and 15). The app detects it automatically at startup, so leave `I2C_BUS` unset in `.env` unless you need to force a specific bus.
 
 4. **Fix the hostname warning** (optional): if `sudo` prints `unable to resolve host analyzer`, add the hostname to `/etc/hosts`:
    ```
@@ -123,7 +125,7 @@ Follow these steps to set up the PostgreSQL database for this project:
      |----------------|-------------|
      | `DATABASE_URL` | `postgresql://web_user:your_password@localhost/weaving_the_web`, using the password from step 5 |
      | `FAKE_SENSOR`  | `true` to generate fake readings (no sensor needed), `false` on the Pi with the INA219 connected |
-     | `I2C_BUS`      | I2C bus the INA219 is on (default `13`, the HyperPixel bus) |
+     | `I2C_BUS`      | Optional. I2C bus the INA219 is on. Leave unset to auto-detect the HyperPixel bus (`i2c@0`) |
 
 9.  **Test the Connection**:
    - Run the project and ensure it connects to the database successfully.
