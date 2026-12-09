@@ -14,10 +14,14 @@
             margin: 0;
         }
 
+        /* Text sits near the top: the live power graph overlay runs through
+           the middle and lower part of the 800x480 display. */
         body {
             display: flex;
-            align-items: center;
+            align-items: flex-start;
             justify-content: center;
+            padding-top: 30px;
+            box-sizing: border-box;
             background: #f4f4f4;
             color: #2c3e50;
             font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;

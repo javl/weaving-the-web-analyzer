@@ -57,12 +57,18 @@ app.get('/api/overlay', (req, res) => {
   });
 });
 
+// "baseline" as URL measures the getting-ready page. It is served by this
+// server, so use localhost: the UI may be opened through another address.
+const BASELINE_URL = `http://localhost:${PORT}/getting-ready.html`;
+
 app.post('/api/start', async (req, res) => {
-  const { url, duration, iterations, auto_scroll, scroll_speed, i2c_bus, i2c_address } = req.body;
+  const { duration, iterations, auto_scroll, scroll_speed, i2c_bus, i2c_address } = req.body;
+  let { url } = req.body;
 
   if (!url) {
     return res.status(400).json({ error: 'URL is required' });
   }
+  if (url.trim().toLowerCase() === 'baseline') url = BASELINE_URL;
 
   try {
     const result = await pool.query(
@@ -97,7 +103,7 @@ app.post('/api/start', async (req, res) => {
           await runBrowserTest(url, {
             duration, iterations, auto_scroll, scroll_speed,
             warmup_seconds: WARMUP_SECONDS,
-            warmup_url: `http://localhost:${PORT}/getting-ready.html`,
+            warmup_url: BASELINE_URL,
           }, (msg) => {
             console.log(`[Browser]: ${msg}`);
             emitter.emit('log', msg);

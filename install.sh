@@ -315,7 +315,30 @@ step "Creating QR code wallpaper"
 "$REPO_DIR/venv/bin/pip" install -q -r "$REPO_DIR/requirements.txt"
 (cd "$REPO_DIR" && "$REPO_DIR/venv/bin/python" create_wallpaper.py)
 
-# ---------- 9. systemd service ----------
+# ---------- 9. CPU governor ----------
+
+# The default "ondemand" governor switches the CPU between its lowest and
+# highest clock speed depending on load, which shows up as two power levels
+# and makes repeated measurements differ by up to ~300 mW. "performance"
+# keeps the CPU at full speed, so results are repeatable.
+step "Setting CPU governor to performance (on every boot)"
+sudo tee /etc/systemd/system/cpu-performance.service >/dev/null <<'EOF'
+[Unit]
+Description=Set CPU frequency governor to performance (repeatable power measurements)
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'for g in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do echo performance > "$g"; done'
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
+EOF
+sudo systemctl daemon-reload
+sudo systemctl enable --now cpu-performance.service
+info "Governor: $(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor)"
+
+# ---------- 10. systemd service ----------
 
 step "Installing power-analyzer service"
 sudo tee /etc/systemd/system/power-analyzer.service >/dev/null <<EOF
@@ -341,7 +364,7 @@ sudo systemctl daemon-reload
 sudo systemctl enable power-analyzer.service
 info "Service enabled (starts on boot, retries until X is up)"
 
-# ---------- 10. Caddy (optional) ----------
+# ---------- 11. Caddy (optional) ----------
 
 step "HTTPS with Caddy (optional)"
 if ! $ASSUME_YES && ask "Set up Caddy with a Cloudflare DNS certificate?" n; then
