@@ -75,9 +75,12 @@ class INA219 {
     // Write Calibration
     await this.writeRegister(REG_CALIBRATION, this.calValue);
 
-    // Config: BVOLTAGERANGE=32V, GAIN=8(320mV), BADC/SADC=12bit, MODE=SandBContinuous
-    // 001 11 0011 0011 111 -> 0x399F
-    this.configValue = 0x399F;
+    // Config: BVOLTAGERANGE=32V, GAIN=8(320mV), BADC/SADC=32 samples averaged,
+    // MODE=SandBContinuous: 001 11 1101 1101 111 -> 0x3EEF
+    // A single 12-bit sample covers only 532us, so with a 50ms sample interval
+    // most of the signal was never seen. 32 samples take 17ms per channel
+    // (34ms for shunt + bus), which still fits in the default INTERVAL_MS.
+    this.configValue = 0x3EEF;
     await this.writeRegister(REG_CONFIG, this.configValue);
 
     this.currentLSB = 0.1; // mA
