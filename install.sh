@@ -11,8 +11,7 @@
 
 set -euo pipefail
 
-#REPO_URL="https://github.com/javl/weaving-the-web-analyzer.git"
-REPO_URL="git@github.com:javl/weaving-the-web-analyzer.git"
+REPO_URL="https://github.com/javl/weaving-the-web-analyzer.git"
 CLONE_DIR="$HOME/weaving-the-web-analyzer"
 
 # ---------- 0. bootstrap (when run through curl | bash) ----------
