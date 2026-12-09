@@ -83,7 +83,15 @@ app.post('/api/start', async (req, res) => {
     );
     const testRunId = result.rows[0].id;
 
+    // Record every status event so clients that connect late (the page
+    // opens the SSE stream only after this request returns) still get the
+    // first log lines and the final result. The recorder also keeps 'error'
+    // from throwing when no client is listening.
     const emitter = new EventEmitter();
+    emitter.history = [];
+    for (const type of ['log', 'done', 'error']) {
+      emitter.on(type, (data) => emitter.history.push({ type, data }));
+    }
     activeTests.set(testRunId, emitter);
 
     // Start background process
@@ -181,6 +189,18 @@ app.get('/api/status/:id', (req, res) => {
     res.write(`data: ${JSON.stringify({ type, data })}\n\n`);
   };
 
+  send('log', 'Connected to status stream...');
+
+  // Replay what happened before this client connected
+  for (const { type, data } of emitter.history) {
+    if (type === 'done') {
+      send('done', 'Test Finished');
+      return res.end();
+    }
+    send(type, data);
+    if (type === 'error') return res.end();
+  }
+
   const logHandler = (msg) => send('log', msg);
   const doneHandler = () => {
     send('done', 'Test Finished');
@@ -194,9 +214,6 @@ app.get('/api/status/:id', (req, res) => {
   emitter.on('log', logHandler);
   emitter.on('done', doneHandler);
   emitter.on('error', errorHandler);
-
-  // Initial connection message
-  send('log', 'Connected to status stream...');
 
   req.on('close', () => {
     emitter.off('log', logHandler);
