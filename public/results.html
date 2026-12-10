@@ -486,7 +486,9 @@
             const chartDatasets = [currentRunData, ...comparisons].map((data, index) => {
                 const isMain = index === 0;
                 if (!data.measurements.length) return null;
-                const color = palette[index % palette.length];
+                // Red and blue are taken by the segment colors of the main run
+                const color = isMain && mainHasPhases ? palette[0]
+                    : palette[mainHasPhases ? 2 + (index - 1) % (palette.length - 2) : index % palette.length];
                 const dataset = {
                     label: isMain ? `Current Run #${data.run.id} (mW)` : `Run ${data.run.id} (${new Date(data.run.start_time).toLocaleTimeString()})`,
                     data: chartPoints(data),
