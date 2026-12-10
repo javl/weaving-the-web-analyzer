@@ -111,6 +111,26 @@ function cpuUsage(before, after, top = 3) {
   };
 }
 
+// Network traffic counters of all non-loopback interfaces. Radio traffic
+// costs power without showing up as CPU use.
+function netCounters() {
+  const out = { rx_packets: 0, tx_packets: 0, rx_bytes: 0, tx_bytes: 0 };
+  let ifaces = [];
+  try { ifaces = fs.readdirSync('/sys/class/net').filter(i => i !== 'lo'); } catch { return null; }
+  for (const iface of ifaces) {
+    for (const key of Object.keys(out)) {
+      const v = readFile(`/sys/class/net/${iface}/statistics/${key}`);
+      if (v !== null) out[key] += Number(v);
+    }
+  }
+  return out;
+}
+
+function netUsage(before, after) {
+  if (!before || !after) return null;
+  return Object.fromEntries(Object.keys(before).map(k => [k, after[k] - before[k]]));
+}
+
 async function snapshot() {
   return {
     time: new Date().toISOString(),
@@ -122,4 +142,4 @@ async function snapshot() {
   };
 }
 
-module.exports = { readTempC, snapshot, appCommit, cpuTimes, cpuUsage };
+module.exports = { readTempC, snapshot, appCommit, cpuTimes, cpuUsage, netCounters, netUsage };

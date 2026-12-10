@@ -52,7 +52,7 @@
                 <table class="data" id="segmentTable"></table>
                 <p class="note">CPU: busy % of all cores together during the segment, and the processes that
                     used most of it. A baseline that jumps without more CPU points at something else
-                    (wifi, display).</p>
+                    (wifi, display). Net: packets sent + received during the segment.</p>
             </details>
 
             <h2>Conditions</h2>
@@ -364,7 +364,7 @@
 
             document.getElementById('segmentTable').innerHTML = `
                 <tr><th>#</th><th>Segment</th><th>Seconds</th><th>Avg (mW)</th><th>SD (mW)</th><th>Extra (mW)</th>
-                    <th>Temp (°C)</th><th>CPU</th><th>Top processes</th></tr>
+                    <th>Temp (°C)</th><th>Net (pkts)</th><th>CPU</th><th>Top processes</th></tr>
                 ${summary.segments.map(sg => `<tr>
                     <td>${sg.seq}</td>
                     <td style="text-align:left;color:${PHASE_COLORS[sg.phase]}">${sg.phase} ${sg.iteration + 1}</td>
@@ -373,6 +373,7 @@
                     <td>${f(sg.sd_mw)}</td>
                     <td>${f(sg.extra_mw)}</td>
                     <td>${f(sg.temp_start_c, 1)}</td>
+                    <td>${sg.net ? sg.net.rx_packets + sg.net.tx_packets : '-'}</td>
                     <td>${sg.cpu ? f(sg.cpu.busy_pct, 1) + '%' : '-'}</td>
                     <td style="text-align:left">${sg.cpu ? esc(sg.cpu.top.map(p => `${p.comm} ${p.pct}%`).join(', ')) : '-'}</td>
                 </tr>`).join('')}`;

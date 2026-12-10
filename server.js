@@ -146,6 +146,7 @@ app.post('/api/start', async (req, res) => {
             onRecordStart: async (segment) => {
               segment.temp_start_c = conditions.readTempC();
               segment.cpuBefore = conditions.cpuTimes();
+              segment.netBefore = conditions.netCounters();
               segment.start = new Date().toISOString();
               startRecording(testRunId, segment.seq);
             },
@@ -153,7 +154,9 @@ app.post('/api/start', async (req, res) => {
               segment.end = new Date().toISOString();
               segment.temp_end_c = conditions.readTempC();
               segment.cpu = conditions.cpuUsage(segment.cpuBefore, conditions.cpuTimes());
+              segment.net = conditions.netUsage(segment.netBefore, conditions.netCounters());
               delete segment.cpuBefore;
+              delete segment.netBefore;
               // Saving happens here, between segments, not while measuring
               segment.samples = await stopRecording();
               runConditions.segments.push(segment);
