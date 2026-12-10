@@ -58,9 +58,7 @@
             // power, so a baseline is only comparable with runs that use the
             // same duration and number of iterations
             document.getElementById('scroll_speed').value = '0';
-            // Highlight that we are in baseline mode?
-            baselineBtn.textContent = "Settings populated for Baseline";
-            setTimeout(() => baselineBtn.textContent = "Measure Baseline", 2000);
+            form.requestSubmit();
         });
 
         form.addEventListener('submit', async (e) => {
@@ -79,7 +77,7 @@
                 scroll_speed: parseInt(document.getElementById('scroll_speed').value)
             };
 
-            startBtn.disabled = true;
+            startBtn.disabled = baselineBtn.disabled = true;
             statusDiv.className = 'status loading';
             statusDiv.style.display = 'block';
             statusDiv.textContent = 'Initializing test...';
@@ -123,7 +121,7 @@
                         evtSource.close();
                         statusDiv.className = 'status error';
                         statusDiv.innerHTML += `<br/>Error: ${msg.data}`;
-                        startBtn.disabled = false;
+                        startBtn.disabled = baselineBtn.disabled = false;
                     }
                 };
 
@@ -135,14 +133,14 @@
                     if (statusDiv.className !== 'status success') {
                         statusDiv.className = 'status error';
                         statusDiv.innerHTML += `<br/>Connection lost to server.`;
-                        startBtn.disabled = false;
+                        startBtn.disabled = baselineBtn.disabled = false;
                     }
                 };
 
             } catch (err) {
                 statusDiv.className = 'status error';
                 statusDiv.innerHTML += `<br/>Error: ${err.message}`;
-                startBtn.disabled = false;
+                startBtn.disabled = baselineBtn.disabled = false;
             }
         });
     </script>
