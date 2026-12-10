@@ -72,13 +72,13 @@
 
       ctx.globalAlpha = TEXT_ALPHA;
       ctx.fillStyle = "white";
-      ctx.fillRect(0, 420, 200, 480);
+      ctx.fillRect(0, 420, 216, 480);
  
       ctx.fillStyle = 'black';
       ctx.font = '18px Courier';
-      ctx.fillText(`Voltage: ${voltage.toFixed(2)} V`, 4, 435);
-      ctx.fillText(`Current: ${current.toFixed(2)} mA`, 4, 455);
-      ctx.fillText(`Power:   ${power.toFixed(2)} mW`, 4, 475);
+      ctx.fillText(`Voltage: ${voltage.toFixed(2).padStart(7)} V`, 4, 435);
+      ctx.fillText(`Current: ${current.toFixed(2).padStart(7)} mA`, 4, 455);
+      ctx.fillText(`Power:   ${power.toFixed(2).padStart(7)} mW`, 4, 475);
 
       // Draw current graph
       const graphHeight = 480;
