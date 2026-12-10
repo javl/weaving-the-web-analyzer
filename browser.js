@@ -51,6 +51,16 @@ async function runBrowserTest(url, options = {}, onLog = console.log, hooks = {}
     executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium-browser',
     headless: false, // Do open the browser for us to see
     args: [
+      // Puppeteer starts every run with a fresh profile, and Chromium then
+      // downloads its components and models again (~20 MB per minute
+      // from Google, also on an idle page). That traffic and the work
+      // around it showed up as random jumps of ~500 mW in the baselines.
+      // Puppeteer merges this --disable-features with its own list.
+      '--disable-component-update',
+      '--safebrowsing-disable-auto-update',
+      '--disable-domain-reliability',
+      '--no-pings',
+      '--disable-features=OptimizationGuideModelDownloading,OptimizationHintsFetching,OptimizationTargetPrediction,AutofillServerCommunication,CertificateTransparencyComponentUpdater',
       // '--start-fullscreen',
       // '--no-sandbox',
       // '--disable-setuid-sandbox',
