@@ -6,7 +6,8 @@ const EventEmitter = require('events');
 const I2C_BUS = process.env.I2C_BUS
   ? parseInt(process.env.I2C_BUS, 10)
   : (INA219.detectBus() ?? 13);
-const I2C_ADDRESS = parseInt(process.env.I2C_ADDRESS || 0x40, 10);
+// No radix, so both "64" and "0x40" work
+const I2C_ADDRESS = process.env.I2C_ADDRESS ? parseInt(process.env.I2C_ADDRESS) : 0x40;
 const INTERVAL_MS = parseInt(process.env.INTERVAL_MS || '50', 10);
 const FAKE_SENSOR = process.env.FAKE_SENSOR === 'true';
 const RETRY_MS = 5000; // Wait between sensor connection attempts
