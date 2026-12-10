@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Measures the power cost of loading websites on a Raspberry Pi. An INA219 sensor sits between the power adapter and the Pi. A run opens a URL in Chromium (via Puppeteer) N times, optionally scrolling to trigger lazy loading, while the sensor is sampled and stored in PostgreSQL. A "baseline" run measures the static `public/getting-ready.html` page (URL `baseline` is mapped server-side to `http://localhost:$PORT/getting-ready.html`) so other runs (other sites, or the same site after code changes) can be compared against it.
 
-Target hardware: Raspberry Pi with HyperPixel 4 display (800x480, X11), INA219 on the HyperPixel's software I2C bus (`i2c@0`, bus number changes between reboots, auto-detected in `ina219.js`).
+Target hardware: Raspberry Pi 5 (Raspberry Pi OS Trixie desktop, `ssh analyzer` = `pi@analyzer.local`, passwordless sudo) with HyperPixel 4 display (800x480, X11), INA219 on the HyperPixel's software I2C bus (`i2c@0`, bus number changes between reboots, auto-detected in `ina219.js`).
 
 ## Commands
 
@@ -21,7 +21,7 @@ npm run db:clear              # DROPS both tables (recreated on next server star
 
 No tests or linter. Dev `.env`: `DATABASE_URL=postgresql://web_user:web_password@localhost:5433/weaving_the_web`, `FAKE_SENSOR=true`, `CHROMIUM_PATH=<local chromium>`. Other env: `I2C_BUS`, `I2C_ADDRESS`, `INTERVAL_MS` (sample interval, default 50), `WARMUP_SECONDS` (default 5), `PORT`.
 
-`create_wallpaper.py` / `set_wallpaper.sh` (Python, use `venv` + `requirements.txt`) generate the Pi desktop wallpaper; `server.js` runs it on startup when on a Pi. `install.sh` provisions a fresh Pi (Node, Postgres, I2C, X11/autologin, `performance` CPU governor via `cpu-performance.service`, analyzer service, optional Caddy). The governor matters: with `ondemand` the CPU flips between 1.5 and 2.4 GHz and identical runs differ by up to ~300 mW.
+`create_wallpaper.py` / `set_wallpaper.sh` (Python, use `venv` + `requirements.txt`) generate the Pi desktop wallpaper; `server.js` runs it on startup when on a Pi. `install.sh` provisions a fresh Pi (Node, Postgres, I2C, X11/autologin, `performance` CPU governor via `cpu-performance.service`, disables/masks background services and timers that add noise (bluetooth, audio, cups, apt timers, etc.; keeps wifi and avahi for `analyzer.local`), ACT LED off, journald in RAM, analyzer service, optional Caddy, optional passwordless sudo). Safe to rerun; `-y` accepts defaults. The governor matters: with `ondemand` the CPU flips between 1.5 and 2.4 GHz and identical runs differ by up to ~300 mW.
 
 ## Architecture
 

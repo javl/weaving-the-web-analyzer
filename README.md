@@ -13,9 +13,20 @@ This installs git, clones the repo to `~/weaving-the-web-analyzer` (or updates i
 If you already cloned the repo, run it directly:
 ```bash
 ./install.sh      # asks before optional steps
-./install.sh -y   # accept all defaults (skips Caddy)
+./install.sh -y   # accept all defaults (skips Caddy, leaves passwordless sudo as it is)
 ```
 It runs all the steps below, and switches the desktop to X11 with autologin and the HyperPixel rotated to landscape, so the browser and overlay have a display. Reboot afterwards.
+
+## Passwordless sudo (optional)
+
+The installer asks whether the user may run `sudo` without a password. This is off by default. It is useful when scripts or tools (for example Claude Code) control the Pi over ssh, since they cannot type a password. The installer writes `/etc/sudoers.d/010_<user>-nopasswd`; when it already exists it asks whether to keep it, so rerun `./install.sh` and answer "no" to turn it off again. With `-y` the current setting is left alone.
+
+To do it by hand:
+```bash
+echo "$USER ALL=(ALL) NOPASSWD: ALL" | sudo tee /etc/sudoers.d/010_$USER-nopasswd
+sudo chmod 440 /etc/sudoers.d/010_$USER-nopasswd
+```
+Remove the file to turn it off. Anyone who gets this user's login (password or ssh key) is root without further checks, so only enable it with key-based ssh on a trusted network.
 
 ## Local development (Docker)
 
@@ -168,6 +179,11 @@ Follow these steps to set up the PostgreSQL database for this project:
      | `DATABASE_URL` | `postgresql://web_user:your_password@localhost/weaving_the_web`, using the password from step 5 |
      | `FAKE_SENSOR`  | `true` to generate fake readings (no sensor needed), `false` on the Pi with the INA219 connected |
      | `I2C_BUS`      | Optional. I2C bus the INA219 is on. Leave unset to auto-detect the HyperPixel bus (`i2c@0`) |
+     | `I2C_ADDRESS`  | Optional. INA219 address, decimal or hex, default `0x40` |
+     | `INTERVAL_MS`  | Optional. Sample interval, default `50`. Keep it above 34 ms (one INA219 conversion with 32-sample averaging) |
+     | `WARMUP_SECONDS` | Optional. Unmeasured wait after the browser starts, default `5` |
+     | `CHROMIUM_PATH` | Optional. Chromium binary, default `/usr/bin/chromium-browser` |
+     | `PORT`         | Optional. Web server port, default `3000` |
 
 9.  **Test the Connection**:
    - Run the project and ensure it connects to the database successfully.
@@ -177,14 +193,36 @@ Follow these steps to set up the PostgreSQL database for this project:
 First, install Chrome for Puppeteer to use:
 
 ```bash
-sudo apt install chromium-browser
+sudo apt install chromium   # called chromium-browser on Bookworm and older
 ```
-Note: the version installed by `npx puppeteer browsers install chrome` is not compatible with Puppeteer on Raspberry Pi
+Note: the version installed by `npx puppeteer browsers install chrome` is not compatible with Puppeteer on Raspberry Pi. If the binary is not `/usr/bin/chromium-browser`, set `CHROMIUM_PATH` in `.env`.
 
+By default Chromium offers to translate pages that are not in the system language, which shows a popup on the page. Disable it with a policy:
+```bash
+sudo mkdir -p /etc/chromium/policies/managed
+echo '{ "TranslateEnabled": false }' | sudo tee /etc/chromium/policies/managed/weaving-the-web.json
+```
+(use `/etc/chromium-browser/policies/managed` for the `chromium-browser` package).
 
-By default Chromium will try to translate pages that are not in the system language, which will show a popup on the page.
+## CPU governor
 
-To prevent this popup, log into the Raspberry Pi and open chromium manually (simply enter `chromium` on the terminal). Then, go to `Settings > Languages` and disable translations.
+The default `ondemand` governor switches the CPU between 1.5 and 2.4 GHz depending on load, which makes identical runs differ by up to ~300 mW. Keep it at full speed on every boot with a oneshot service (see `cpu-performance.service` in `install.sh`), or for the current boot only:
+```bash
+echo performance | sudo tee /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor
+```
+
+## Reduce background activity
+
+Everything else running on the Pi shows up in the measurements. `install.sh` disables and masks services and timers that are not needed or can wake up mid-run:
+
+- Services: bluetooth, cups, udisks2, rpcbind/NFS, NetworkManager-wait-online, rpi-eeprom-update, wayvnc-control, packagekit, sysstat
+- Timers: apt-daily, apt-daily-upgrade, man-db, e2scrub_all, fstrim, dpkg-db-backup, plocate-updatedb
+- User services (for all users): pipewire, wireplumber, filter-chain, mpris-proxy, gvfs volume monitors
+- `config.txt`: `dtoverlay=disable-bt`, `dtparam=audio=off`
+- Activity LED off (`/etc/tmpfiles.d/analyzer-leds.conf`); it is on the measured rail and blinks on SD access
+- journald keeps logs in RAM (`/etc/systemd/journald.conf.d/90-analyzer.conf`), so no SD writes mid-run
+
+Kept: wifi (NetworkManager, wpa_supplicant), avahi (needed for `analyzer.local`), ssh, lightdm, PostgreSQL, Caddy, logrotate. To undo one, `sudo systemctl unmask <unit>` (add `--global` for user services) and enable it again. Record new baselines after changing any of this.
 
 ## Add to autostart:
 create a new service file:
@@ -228,13 +266,13 @@ sudo journalctl -u power-analyzer.service -f
 
 ## HTTPS with a custom domain (Caddy)
 
-To reach the tool at `https://analyzer.jaspervanloenen.com` instead of `http://192.168.2.27:3000`, Caddy runs as a reverse proxy in front of the app. It gets a real Let's Encrypt certificate using the Cloudflare DNS challenge, so the Pi does not need to be reachable from the internet. The domain only works for devices on the same network as the Pi.
+To reach the tool at `https://analyzer.jaspervanloenen.com` instead of `http://<pi-ip>:3000`, Caddy runs as a reverse proxy in front of the app. It gets a real Let's Encrypt certificate using the Cloudflare DNS challenge, so the Pi does not need to be reachable from the internet. The domain only works for devices on the same network as the Pi.
 
 1. **Cloudflare DNS record**:
    - In the Cloudflare dashboard for `jaspervanloenen.com`, go to DNS and add a record:
      - Type: `A`
      - Name: `analyzer`
-     - IPv4 address: the Pi's local IP (`192.168.2.27`)
+     - IPv4 address: the Pi's local IP (e.g. `192.168.2.9`)
      - Proxy status: **DNS only** (grey cloud). Cloudflare's proxy cannot reach a private IP.
    - Give the Pi a fixed IP (DHCP reservation in the router) so the record stays correct.
 
