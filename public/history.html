@@ -6,6 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Test History</title>
     <link rel="stylesheet" href="style.css">
+    <script src="stats.js"></script>
 </head>
 
 <body>
@@ -24,13 +25,15 @@
             const d = new Date(run.start_time);
             const flag = run.measurement_count === 0 ? ' (no data)'
                 : run.max_power_mw <= 0 ? ' (zero power)' : '';
-            return `${d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })} ${d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })} - ${run.url}${flag}`;
+            const summary = RunStats.summarizeRun(run);
+            const index = summary && summary.index ? ` [index ${RunStats.fmt(summary.index)}]` : '';
+            return `#${run.id} ${d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })} ${d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })} - ${run.url}${flag}${index}`;
         }
 
         document.addEventListener('DOMContentLoaded', async () => {
             const list = document.getElementById('prevRunList');
             try {
-                const res = await fetch('/api/runs');
+                const res = await fetch('/api/runs?limit=200');
                 const runs = await res.json();
                 list.innerHTML = '';
                 if (runs.length === 0) list.innerHTML = '<li>No runs yet.</li>';

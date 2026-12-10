@@ -32,6 +32,13 @@
                 <input type="number" id="scroll_speed" name="scroll_speed" value="50" min="0" required>
             </div>
 
+            <div class="form-group">
+                <label style="font-weight: normal;">
+                    <input type="checkbox" id="include_reference" checked>
+                    Also measure the reference page <small class="label-note">(needed for the index; makes runs comparable across days)</small>
+                </label>
+            </div>
+
 
 
             <div style="display: flex; gap: 10px;">
@@ -74,7 +81,8 @@
                 duration: parseInt(document.getElementById('duration').value),
                 iterations: parseInt(document.getElementById('iterations').value),
                 auto_scroll: parseInt(document.getElementById('scroll_speed').value) > 0,
-                scroll_speed: parseInt(document.getElementById('scroll_speed').value)
+                scroll_speed: parseInt(document.getElementById('scroll_speed').value),
+                include_reference: document.getElementById('include_reference').checked
             };
 
             startBtn.disabled = baselineBtn.disabled = true;

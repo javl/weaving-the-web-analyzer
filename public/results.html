@@ -7,12 +7,68 @@
     <title>Test Results</title>
     <link rel="stylesheet" href="style.css">
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="stats.js"></script>
 </head>
 
 <body>
     <div class="container">
         <h1>Test Results</h1>
         <div id="meta"></div>
+        <div id="warnings" class="warnings" style="display:none"></div>
+
+        <!-- Runs with baseline/reference segments -->
+        <div id="indexSection" style="display:none">
+            <div class="stats">
+                <div class="stat-item">
+                    <div class="stat-value" id="indexValue">-</div>
+                    <div>Index <small>(× reference)</small></div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-value" id="siteEnergy">-</div>
+                    <div>Extra energy per visit <small>(mJ)</small></div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-value" id="sitePower">-</div>
+                    <div>Extra power <small>(mW)</small></div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-value" id="refEnergy">-</div>
+                    <div>Reference extra energy <small>(mJ)</small></div>
+                </div>
+            </div>
+            <p class="note">
+                Extra = above the baseline measured right before and after each page visit.
+                Index = site extra energy divided by the extra energy of the fixed reference page,
+                measured in the same run: comparable across days, even if the Pi drifts.
+                ± is the 95% interval over the iterations: differences smaller than that are noise.
+            </p>
+            <div id="refStability" class="note"></div>
+
+            <h2>Iterations</h2>
+            <table class="data" id="iterationTable"></table>
+
+            <h2>Conditions</h2>
+            <table class="data" id="conditionsTable"></table>
+        </div>
+
+        <!-- Older runs, measured without segments -->
+        <div id="legacySection" style="display:none">
+            <p class="note">This run was measured before baselines and the reference page were part of every run.</p>
+            <div class="stats">
+                <div class="stat-item">
+                    <div class="stat-value" id="avgPower">-</div>
+                    <div>Avg Power (mW)</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-value" id="energy">-</div>
+                    <div>Total Energy (mWh)</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-value" id="peakPower">-</div>
+                    <div>Peak Power (mW)</div>
+                </div>
+            </div>
+        </div>
 
         <div class="comparison-controls"
             style="margin: 20px 0; padding: 10px; background: #f8f9fa; border-radius: 4px;">
@@ -22,29 +78,11 @@
             <select id="compareSelect">
                 <option value="">Select a run...</option>
             </select>
-        </div>
-
-        <div class="stats">
-            <div class="stat-item">
-                <div class="stat-value" id="avgPower">-</div>
-                <div>Avg Power (mW)</div>
-            </div>
-            <div class="stat-item">
-                <div class="stat-value" id="energy">-</div>
-                <div>Total Energy (mWh)</div>
-            </div>
-            <div class="stat-item">
-                <div class="stat-value" id="peakPower">-</div>
-                <div>Peak Power (mW)</div>
-            </div>
-            <div class="stat-item" id="overheadStats"
-                style="display:none; background: #ffeaa7; padding: 5px; border-radius: 4px;">
-                <div class="stat-value" id="overhead">-</div>
-                <div id="overheadLabel">Overhead (mW)</div>
-            </div>
+            <div id="comparisonResult"></div>
         </div>
 
         <canvas id="powerChart"></canvas>
+        <p class="note" id="chartLegend"></p>
         <br>
         <button onclick="window.location.href='index.html'">Start New Test</button>
     </div>
@@ -54,10 +92,18 @@
         const currentTestId = urlParams.get('id');
         let chart = null;
         let currentRunData = null;
+        let currentSummary = null;
+        let allRuns = [];
         // Comparison runs in the order they were selected. The main run is
         // kept separately so it is always the first (highlighted) dataset.
         let comparisons = [];
         const pendingComparisons = new Set(); // ids being fetched, prevents double adds
+
+        const PHASE_COLORS = { baseline: '#95a5a6', reference: '#3498db', site: '#e74c3c' };
+
+        function esc(s) {
+            return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        }
 
         if (!currentTestId) {
             document.getElementById('meta').textContent = 'No Test ID provided.';
@@ -87,6 +133,7 @@
                 loadMainRun(currentTestId),
                 loadRunList()
             ]);
+            renderRefStability();
         }
 
         async function loadMainRun(id) {
@@ -98,31 +145,43 @@
                     return;
                 }
                 currentRunData = data;
+                currentSummary = RunStats.summarizeRun(data.run);
                 renderMeta(data.run);
-                renderStats(data.measurements);
+                renderWarnings(data);
+                if (currentSummary) {
+                    renderIndex(data.run, currentSummary);
+                } else {
+                    renderLegacyStats(data.measurements);
+                }
                 renderChart();
-                updateOverhead();
+                renderComparison();
             } catch (err) {
                 console.error(err);
                 alert('Failed to load data');
             }
         }
 
+        function indexLabel(run) {
+            const s = RunStats.summarizeRun(run);
+            return s && s.index ? ` [index ${RunStats.fmt(s.index)}]` : '';
+        }
+
         function formatRunLabel(run) {
             const d = new Date(run.start_time);
             const noData = run.measurement_count === 0 ? ' (no data)'
                 : run.max_power_mw <= 0 ? ' (zero power)' : '';
-            return `${d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })} ${d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })} - ${run.url}${noData}`;
+            return `#${run.id} ${d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })} ${d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })} - ${run.url}${noData}${indexLabel(run)}`;
         }
 
         async function loadRunList() {
             try {
-                const res = await fetch('/api/runs');
+                const res = await fetch('/api/runs?limit=200');
                 const runs = await res.json();
+                allRuns = runs;
                 const select = document.getElementById('compareSelect');
                 const selectBoxes = document.getElementById('compareSelectCheckboxes');
 
-                runs.forEach(run => {
+                runs.slice(0, 50).forEach(run => {
                     if (run.id == currentTestId) return;
 
                     // Runs without measurements can't be drawn or compared.
@@ -180,9 +239,10 @@
                 // Skip if the checkbox was unticked while loading
                 const checkbox = document.getElementById(`compare-${id}`);
                 if (checkbox && !checkbox.checked) return;
+                data.summary = RunStats.summarizeRun(data.run);
                 comparisons.push(data);
                 renderChart();
-                updateOverhead();
+                renderComparison();
             } catch (err) {
                 console.error(err);
                 alert('Failed to load comparison data');
@@ -194,55 +254,159 @@
         function removeComparison(id) {
             comparisons = comparisons.filter(d => d.run.id != id);
             renderChart();
-            updateOverhead();
+            renderComparison();
         }
 
         function averagePower(measurements) {
             return measurements.reduce((a, b) => a + b.power_mw, 0) / measurements.length;
         }
 
-        // Overhead of the main run compared to the most recently selected comparison run
-        function updateOverhead() {
-            const overheadStats = document.getElementById('overheadStats');
-            const reference = comparisons[comparisons.length - 1];
-            if (!currentRunData || !reference
-                || !currentRunData.measurements.length || !reference.measurements.length) {
-                overheadStats.style.display = 'none';
+        function verdictHtml(cmp, what) {
+            if (!cmp) return '-';
+            const pct = cmp.pct === null ? '' : `${cmp.pct >= 0 ? '+' : ''}${cmp.pct.toFixed(1)}%`;
+            const range = cmp.ciPct === null ? '' : ` ± ${cmp.ciPct.toFixed(1)}%`;
+            let verdict;
+            if (cmp.significant === null) verdict = '<span class="verdict-noise">needs 2+ iterations in both runs to judge</span>';
+            else if (!cmp.significant) verdict = '<span class="verdict-noise">within noise</span>';
+            else if (cmp.diff > 0) verdict = `<span class="verdict-up">this run uses more ${what}</span>`;
+            else verdict = `<span class="verdict-down">this run uses less ${what}</span>`;
+            return `${pct}${range}: ${verdict}`;
+        }
+
+        // This run compared with every selected run
+        function renderComparison() {
+            const el = document.getElementById('comparisonResult');
+            if (!currentRunData || !comparisons.length) {
+                el.innerHTML = '';
                 return;
             }
-
-            const overhead = averagePower(currentRunData.measurements) - averagePower(reference.measurements);
-            const overheadEl = document.getElementById('overhead');
-            overheadEl.innerText = overhead.toFixed(2);
-            document.getElementById('overheadLabel').innerText = `Overhead vs run ${reference.run.id} (mW)`;
-            overheadStats.style.display = 'block';
-
-            if (overhead > 0) {
-                overheadStats.style.background = '#ffeaa7';
-                overheadEl.style.color = '#d35400';
-            } else {
-                overheadStats.style.background = '#d4edda';
-                overheadEl.style.color = '#155724';
-            }
+            const rows = comparisons.map(other => {
+                const label = `#${other.run.id} ${esc(other.run.url)}`;
+                if (currentSummary && other.summary) {
+                    // Prefer the index: it corrects for drift between the runs.
+                    // Fall back to extra energy for runs without a reference.
+                    if (currentSummary.index && other.summary.index) {
+                        return `<tr><td>${label}</td><td>index ${RunStats.fmt(other.summary.index)}</td>
+                            <td>${verdictHtml(RunStats.compare(currentSummary.index, other.summary.index), 'power')}</td></tr>`;
+                    }
+                    return `<tr><td>${label}</td><td>${RunStats.fmt(other.summary.siteEnergy, 0)} mJ</td>
+                        <td>${verdictHtml(RunStats.compare(currentSummary.siteEnergy, other.summary.siteEnergy), 'energy')}
+                        <br><small>(no reference in both runs: not corrected for drift)</small></td></tr>`;
+                }
+                // Older runs: plain difference of average power
+                if (!currentRunData.measurements.length || !other.measurements.length) {
+                    return `<tr><td>${label}</td><td>-</td><td>no data</td></tr>`;
+                }
+                const overhead = averagePower(currentRunData.measurements) - averagePower(other.measurements);
+                return `<tr><td>${label}</td><td>avg power</td>
+                    <td>${overhead >= 0 ? '+' : ''}${overhead.toFixed(0)} mW <small>(old run: raw average, no noise estimate)</small></td></tr>`;
+            });
+            el.innerHTML = `<table class="data"><tr><th>Run</th><th>Value</th><th>This run compared to it</th></tr>${rows.join('')}</table>`;
         }
 
         function renderMeta(run) {
+            const s = run.settings;
+            const ref = s.reference ? `, reference v${s.reference.version} (${s.reference.duration}s, scroll ${s.reference.scroll_speed} px/s)` : ', no reference';
+            const extra = s.baseline_seconds !== undefined ? `, baseline ${s.baseline_seconds}s${ref}` : '';
             document.getElementById('meta').innerHTML = `
-                <p><strong>URL:</strong> <a href="${run.url}" target="_blank">${run.url}</a></p>
+                <p><strong>Run:</strong> #${run.id}</p>
+                <p><strong>URL:</strong> <a href="${esc(run.url)}" target="_blank">${esc(run.url)}</a></p>
                 <p><strong>Date:</strong> ${new Date(run.start_time).toLocaleString()}</p>
-                <p><strong>Settings:</strong> Duration: ${run.settings.duration}s, Iterations: ${run.settings.iterations}</p>
+                <p><strong>Settings:</strong> Duration: ${s.duration}s, Iterations: ${s.iterations}, Scroll: ${s.scroll_speed ?? 0} px/s${extra}</p>
             `;
         }
 
-        function renderStats(measurements) {
+        function renderWarnings(data) {
+            const list = RunStats.warnings(data.run, currentSummary);
+            const powers = data.measurements.map(m => m.power_mw);
+            if (powers.length && powers.every(p => p <= 0)) {
+                list.unshift('All samples read 0 mW: the sensor probably lost its calibration. This run is not usable.');
+            }
+            const el = document.getElementById('warnings');
+            el.style.display = list.length ? 'block' : 'none';
+            el.innerHTML = list.map(w => `<div>⚠ ${esc(w)}</div>`).join('');
+        }
+
+        function renderIndex(run, summary) {
+            document.getElementById('indexSection').style.display = 'block';
+            document.getElementById('indexValue').innerText = RunStats.fmt(summary.index);
+            document.getElementById('siteEnergy').innerText = RunStats.fmt(summary.siteEnergy, 0);
+            document.getElementById('sitePower').innerText = RunStats.fmt(summary.sitePower, 0);
+            document.getElementById('refEnergy').innerText = RunStats.fmt(summary.refEnergy, 0);
+
+            const f = (v, d = 0) => v === null || v === undefined || !Number.isFinite(v) ? '-' : v.toFixed(d);
+            const rows = summary.iterations.map(it => `<tr>
+                <td>${it.iteration + 1}</td>
+                <td>${f(it.site.seconds, 1)}</td>
+                <td>${f(it.site.baseline_mw)}</td>
+                <td>${f(it.site.extra_mw)}</td>
+                <td>${f(it.site.extra_mj)}</td>
+                <td>${f(it.reference && it.reference.extra_mj)}</td>
+                <td>${f(it.ratio, 2)}</td>
+                <td>${f(it.site.temp_start_c, 1)}</td>
+            </tr>`);
+            document.getElementById('iterationTable').innerHTML = `
+                <tr><th>#</th><th>Visit (s)</th><th>Baseline (mW)</th><th>Extra (mW)</th><th>Extra (mJ)</th>
+                    <th>Ref extra (mJ)</th><th>Index</th><th>Temp (°C)</th></tr>
+                ${rows.join('')}
+                <tr><td colspan="8" class="note" style="text-align:left">
+                    Baseline average ${RunStats.fmt(summary.baseline, 0)} mW,
+                    drift first to last baseline ${f(summary.baselineDrift)} mW.
+                </td></tr>`;
+
+            const c = run.conditions || {};
+            const snap = (fn) => [c.start, c.end].map(x => x ? fn(x) ?? '-' : '-');
+            const cond = [
+                ['Temperature (°C)', ...snap(x => x.temp_c)],
+                ['Throttled', ...snap(x => x.throttled)],
+                ['CPU governor', ...snap(x => x.cpu && x.cpu.governor)],
+                ['CPU freq (MHz)', ...snap(x => x.cpu && x.cpu.freq_mhz)],
+                ['Load (1 min)', ...snap(x => x.load_1m)],
+                ['Wifi signal (dBm)', ...snap(x => x.wifi && x.wifi.signal_dbm)],
+            ];
+            document.getElementById('conditionsTable').innerHTML = `
+                <tr><th></th><th>Start</th><th>End</th></tr>
+                ${cond.map(r => `<tr><td>${r[0]}</td><td>${esc(r[1])}</td><td>${esc(r[2])}</td></tr>`).join('')}
+                <tr><td>Browser</td><td colspan="2">${esc(c.browser || '-')}</td></tr>
+                <tr><td>Analyzer commit</td><td colspan="2">${esc(c.app_commit || '-')}</td></tr>`;
+        }
+
+        // Is this run's reference result in line with earlier runs? If not,
+        // the setup changed (temperature, power supply, software) and absolute
+        // numbers should not be compared; the index still corrects for it.
+        function renderRefStability() {
+            const el = document.getElementById('refStability');
+            if (!currentSummary || !currentSummary.refEnergy || !allRuns.length) return;
+            const version = currentRunData.run.settings.reference && currentRunData.run.settings.reference.version;
+            const start = new Date(currentRunData.run.start_time);
+            const earlier = allRuns
+                .filter(r => r.id != currentTestId && new Date(r.start_time) < start
+                    && r.settings.reference && r.settings.reference.version === version)
+                .map(r => RunStats.summarizeRun(r))
+                .filter(s => s && s.refEnergy)
+                .slice(0, 20)
+                .map(s => s.refEnergy.mean);
+            if (earlier.length < 2) {
+                el.textContent = `Reference stability: not enough earlier runs to compare with yet (${earlier.length}).`;
+                return;
+            }
+            const med = RunStats.median(earlier);
+            const spread = RunStats.meanCI(earlier).sd / med * 100;
+            const dev = (currentSummary.refEnergy.mean - med) / med * 100;
+            const off = Math.abs(dev) > 2 * spread;
+            el.innerHTML = `Reference stability: this run ${currentSummary.refEnergy.mean.toFixed(0)} mJ,
+                median of ${earlier.length} earlier runs ${med.toFixed(0)} mJ (${dev >= 0 ? '+' : ''}${dev.toFixed(1)}%,
+                normal spread ±${spread.toFixed(1)}%).
+                ${off ? '<strong>Unusual: the setup may have changed; compare by index, not mJ.</strong>' : 'Normal.'}`;
+        }
+
+        function renderLegacyStats(measurements) {
+            document.getElementById('legacySection').style.display = 'block';
             if (measurements.length === 0) {
                 document.getElementById('avgPower').innerText = "No Data";
                 return;
             }
             const powers = measurements.map(m => m.power_mw);
-            if (powers.every(p => p <= 0)) {
-                document.getElementById('meta').innerHTML += '<p class="error">All samples read 0 mW: the sensor probably lost its calibration. This run is not usable.</p>';
-            }
             const avgPower = powers.reduce((a, b) => a + b, 0) / powers.length;
             const maxPower = Math.max(...powers);
 
@@ -256,13 +420,26 @@
             document.getElementById('energy').innerText = energy.toFixed(4);
         }
 
-        function renderChart() {
-
-            const ctx = document.getElementById('powerChart').getContext('2d');
-
-            if (chart) {
-                chart.destroy();
+        // Chart points, with a gap between segments (nothing is measured
+        // while navigating), tagged with their phase for coloring
+        function chartPoints(data) {
+            const measurements = data.measurements;
+            const phases = new Map(((data.run.conditions && data.run.conditions.segments) || []).map(s => [s.seq, s.phase]));
+            const firstTime = new Date(measurements[0].timestamp).getTime();
+            const points = [];
+            let lastSegment;
+            for (const m of measurements) {
+                const x = (new Date(m.timestamp).getTime() - firstTime) / 1000;
+                if (lastSegment !== undefined && m.segment !== lastSegment) points.push({ x, y: null });
+                lastSegment = m.segment;
+                points.push({ x, y: m.power_mw, phase: phases.get(m.segment) });
             }
+            return points;
+        }
+
+        function renderChart() {
+            const ctx = document.getElementById('powerChart').getContext('2d');
+            if (chart) chart.destroy();
 
             const palette = [
                 { border: '#e74c3c', bg: 'rgba(231, 76, 60, 0.1)' },
@@ -274,40 +451,39 @@
             ];
 
             if (!currentRunData) return; // main run must be dataset 0
+            const mainHasPhases = !!currentSummary;
+            document.getElementById('chartLegend').innerHTML = mainHasPhases
+                ? `Current run colored by segment: <span style="color:${PHASE_COLORS.baseline}">■ baseline</span>
+                   <span style="color:${PHASE_COLORS.reference}">■ reference</span>
+                   <span style="color:${PHASE_COLORS.site}">■ site</span>`
+                : '';
+
             const chartDatasets = [currentRunData, ...comparisons].map((data, index) => {
                 const isMain = index === 0;
-                const measurements = data.measurements;
-                if (!measurements.length) return null;
-
+                if (!data.measurements.length) return null;
                 const color = palette[index % palette.length];
-                const firstTime = new Date(measurements[0].timestamp).getTime();
-
-                // Align data to t=0
-                return {
-                    label: isMain ? `Current Run (mW)` : `Run ${data.run.id} (${new Date(data.run.start_time).toLocaleTimeString()})`,
-                    data: measurements.map(m => ({
-                        x: (new Date(m.timestamp).getTime() - firstTime) / 1000,
-                        y: m.power_mw
-                    })),
+                const dataset = {
+                    label: isMain ? `Current Run #${data.run.id} (mW)` : `Run ${data.run.id} (${new Date(data.run.start_time).toLocaleTimeString()})`,
+                    data: chartPoints(data),
                     borderColor: color.border,
                     backgroundColor: color.bg,
-                    fill: isMain,
+                    fill: isMain && !mainHasPhases,
                     tension: 0.4,
-                    pointRadius: 0
+                    pointRadius: 0,
+                    spanGaps: false,
                 };
+                if (isMain && mainHasPhases) {
+                    dataset.segment = { borderColor: c => PHASE_COLORS[c.p0.raw.phase] || color.border };
+                }
+                return dataset;
             }).filter(d => d !== null);
 
             chart = new Chart(ctx, {
                 type: 'line',
-                data: {
-                    datasets: chartDatasets
-                },
+                data: { datasets: chartDatasets },
                 options: {
                     responsive: true,
-                    interaction: {
-                        mode: 'index',
-                        intersect: false,
-                    },
+                    interaction: { mode: 'index', intersect: false },
                     scales: {
                         x: {
                             type: 'linear',

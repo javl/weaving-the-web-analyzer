@@ -132,3 +132,63 @@ canvas {
     margin-right: 15px;
     font-weight: normal;
 }
+
+.stats {
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.stat-item small {
+    color: #7f8c8d;
+}
+
+table.data {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 10px;
+    font-size: 14px;
+}
+
+table.data th,
+table.data td {
+    padding: 4px 8px;
+    border-bottom: 1px solid #ddd;
+    text-align: right;
+}
+
+table.data th:first-child,
+table.data td:first-child {
+    text-align: left;
+}
+
+/* Fixed-width digits so numbers line up */
+table.data td {
+    font-variant-numeric: tabular-nums;
+}
+
+.warnings {
+    background: #fff3cd;
+    color: #856404;
+    padding: 10px 15px;
+    border-radius: 4px;
+    margin-top: 15px;
+}
+
+.verdict-up {
+    color: #c0392b;
+    font-weight: bold;
+}
+
+.verdict-down {
+    color: #27ae60;
+    font-weight: bold;
+}
+
+.verdict-noise {
+    color: #7f8c8d;
+}
+
+.note {
+    color: #7f8c8d;
+    font-size: 14px;
+}

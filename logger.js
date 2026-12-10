@@ -15,6 +15,35 @@ const CALIBRATION_CHECK_MS = 1000; // How often to check the INA219 kept its cal
 
 const overlayEmitter = new EventEmitter(); // Event emitter for overlay updates
 
+// The segment being recorded, or null. Samples are kept in memory and written
+// to the database in one go when the segment stops, so there are no database
+// writes (CPU, SD card) while measuring.
+let recording = null;
+
+function startRecording(testRunId, segment) {
+  recording = { testRunId, segment, samples: [] };
+}
+
+// Stops recording and saves the samples. Resolves with the number saved.
+async function stopRecording() {
+  const rec = recording;
+  recording = null;
+  if (!rec || rec.samples.length === 0) return 0;
+  const cols = { t: [], v: [], c: [], p: [] };
+  for (const s of rec.samples) {
+    cols.t.push(s.time);
+    cols.v.push(s.voltage);
+    cols.c.push(s.current);
+    cols.p.push(s.power);
+  }
+  await pool.query(
+    `INSERT INTO measurements (test_run_id, segment, timestamp, voltage_v, current_ma, power_mw)
+     SELECT $1, $2, * FROM unnest($3::timestamptz[], $4::float8[], $5::float8[], $6::float8[])`,
+    [rec.testRunId, rec.segment, cols.t, cols.v, cols.c, cols.p]
+  );
+  return rec.samples.length;
+}
+
 class FakeINA219 {
   // Class for a fake INA219 sensor so we can test without a real sensor connected
   constructor() { }
@@ -56,7 +85,6 @@ async function main() {
     await connectWithRetry(ina219);
     console.log(`Sensor connected (Fake: ${FAKE_SENSOR})`);
 
-    let testRunId = null; // Id of the running test, null when no test is running
     let lastCalibrationCheck = 0;
     let busy = false; // Skip a tick if the previous one hasn't finished
 
@@ -71,6 +99,10 @@ async function main() {
           }
         }
 
+        // Remember which segment this sample belongs to: recording may stop
+        // while the sensor is being read
+        const rec = recording;
+        const time = new Date();
         const voltage = await ina219.getBusVoltage_V();
         const current = await ina219.getCurrent_mA();
         const power = await ina219.getPower_mW();
@@ -78,12 +110,9 @@ async function main() {
         // Emit data for overlay
         overlayEmitter.emit('update', { voltage, current, power });
 
-        // Save to database only if a test is running
-        if (testRunId) {
-          await pool.query(
-            'INSERT INTO measurements (test_run_id, voltage_v, current_ma, power_mw) VALUES ($1, $2, $3, $4)',
-            [testRunId, voltage, current, power]
-          );
+        // Keep the sample only while a segment is being recorded
+        if (rec && rec === recording) {
+          rec.samples.push({ time, voltage, current, power });
         }
       } catch (err) {
         console.error('Error in measurement loop:', err);
@@ -109,17 +138,6 @@ async function main() {
     process.on('SIGINT', cleanup);
     process.on('SIGTERM', cleanup);
 
-    // Listen for test start/stop events
-    overlayEmitter.on('startTest', (id) => {
-      testRunId = id;
-      console.log('Test started, saving data to database.');
-    });
-
-    overlayEmitter.on('stopTest', () => {
-      testRunId = null;
-      console.log('Test stopped, no longer saving data to database.');
-    });
-
   } catch (err) {
     // Don't exit: keep the web server running even if the logger fails
     console.error('Failed to start logger:', err);
@@ -128,4 +146,4 @@ async function main() {
 
 main();
 
-module.exports = overlayEmitter; // Export the emitter for use in the server
+module.exports = { overlayEmitter, startRecording, stopRecording };

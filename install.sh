@@ -382,6 +382,27 @@ done
 [[ ! -f /etc/default/sysstat ]] || sudo sed -i 's/^ENABLED=.*/ENABLED="false"/' /etc/default/sysstat
 sudo rm -f /etc/cron.d/e2scrub_all
 
+# Housekeeping that has to stay runs at night instead of at a random moment
+# that may fall inside a measurement.
+reschedule_timer() { # unit, time
+  sudo mkdir -p "/etc/systemd/system/$1.d"
+  printf '[Timer]\nOnCalendar=\nOnCalendar=*-*-* %s\nOnBootSec=\nOnUnitActiveSec=\nRandomizedDelaySec=0\n' "$2" \
+    | sudo tee "/etc/systemd/system/$1.d/90-analyzer.conf" >/dev/null
+  info "$1 runs at $2"
+}
+for spec in logrotate.timer=04:00 systemd-tmpfiles-clean.timer=04:10 rpi-zram-writeback.timer=04:20; do
+  unit="${spec%%=*}"
+  if systemctl list-unit-files "$unit" --no-legend 2>/dev/null | grep -q .; then
+    reschedule_timer "$unit" "${spec#*=}"
+  fi
+done
+sudo systemctl daemon-reload
+for spec in logrotate.timer systemd-tmpfiles-clean.timer rpi-zram-writeback.timer; do
+  sudo systemctl try-restart "$spec" >/dev/null 2>&1 || true
+done
+# cron.daily/weekly/monthly (when anacron is not installed) at night too
+sudo sed -i -E 's/^25 6\t/25 4\t/; s/^47 6\t/47 4\t/; s/^52 6\t/52 4\t/' /etc/crontab
+
 # Per-user services for every user: audio stack, bluetooth media keys,
 # volume monitors for phones/cameras/online accounts.
 for unit in pipewire.service pipewire.socket pipewire-pulse.service pipewire-pulse.socket \

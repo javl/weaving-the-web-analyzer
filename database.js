@@ -38,6 +38,14 @@ CREATE TABLE IF NOT EXISTS measurements(
   current_ma FLOAT NOT NULL,
   voltage_v FLOAT NOT NULL
 );
+
+-- Added later, so older databases get them too. conditions holds the
+-- system state at start and end of a run and the list of measured segments
+-- (baseline / reference / site). measurements.segment links a sample to one
+-- of those segments; older runs have NULL for both.
+ALTER TABLE test_runs ADD COLUMN IF NOT EXISTS conditions JSONB;
+ALTER TABLE measurements ADD COLUMN IF NOT EXISTS segment INTEGER;
+CREATE INDEX IF NOT EXISTS measurements_run_segment_idx ON measurements(test_run_id, segment);
 `;
 
 async function initDB() {

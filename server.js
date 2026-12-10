@@ -4,8 +4,9 @@ const express = require('express');
 const cors = require('cors');
 const path = require('path');
 const { pool, initDB } = require('./database');
-const { runBrowserTest } = require('./browser');
-const overlayEmitter = require('./logger');
+const { runBrowserTest, REFERENCE_VERSION, REFERENCE_SETTINGS } = require('./browser');
+const { overlayEmitter, startRecording, stopRecording } = require('./logger');
+const conditions = require('./conditions');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -35,6 +36,8 @@ const activeTests = new Map();
 let runningTestId = null; // Id of the test whose browser is currently running
 let testStarting = false; // Set while /api/start creates the run, before runningTestId is known
 const WARMUP_SECONDS = parseFloat(process.env.WARMUP_SECONDS ?? '5');
+const BASELINE_SECONDS = parseFloat(process.env.BASELINE_SECONDS ?? '5');
+const SETTLE_SECONDS = parseFloat(process.env.SETTLE_SECONDS ?? '2');
 
 // Initialize DB on start
 initDB();
@@ -66,9 +69,11 @@ overlayEmitter.on('recalibrated', () => {
 // "baseline" as URL measures the getting-ready page. It is served by this
 // server, so use localhost: the UI may be opened through another address.
 const BASELINE_URL = `http://localhost:${PORT}/getting-ready.html`;
+const REFERENCE_URL = `http://localhost:${PORT}/reference.html`;
 
 app.post('/api/start', async (req, res) => {
   const { duration, iterations, auto_scroll, scroll_speed } = req.body;
+  const include_reference = req.body.include_reference !== false;
   let { url } = req.body;
 
   if (!url) {
@@ -84,9 +89,22 @@ app.post('/api/start', async (req, res) => {
   testStarting = true;
 
   try {
+    const settings = {
+      duration, iterations, auto_scroll, scroll_speed,
+      baseline_seconds: BASELINE_SECONDS,
+      settle_seconds: SETTLE_SECONDS,
+      warmup_seconds: WARMUP_SECONDS,
+      reference: include_reference ? { version: REFERENCE_VERSION, ...REFERENCE_SETTINGS } : null,
+    };
+    // Segments are filled in while the run goes; saved at the end
+    const runConditions = {
+      app_commit: conditions.appCommit,
+      start: await conditions.snapshot(),
+      segments: [],
+    };
     const result = await pool.query(
-      'INSERT INTO test_runs (url, settings) VALUES ($1, $2) RETURNING id',
-      [url, { duration, iterations, auto_scroll, scroll_speed }]
+      'INSERT INTO test_runs (url, settings, conditions) VALUES ($1, $2, $3) RETURNING id',
+      [url, settings, runConditions]
     );
     const testRunId = result.rows[0].id;
 
@@ -112,27 +130,44 @@ app.post('/api/start', async (req, res) => {
 
         try {
           // The logger only saves data between onRecordStart and onRecordStop,
-          // i.e. while a page is loading/shown, not during browser launch/close.
+          // i.e. during the measured segments, not during browser launch/close.
           await runBrowserTest(url, {
             duration, iterations, auto_scroll, scroll_speed,
             warmup_seconds: WARMUP_SECONDS,
             warmup_url: BASELINE_URL,
+            reference_url: include_reference ? REFERENCE_URL : null,
+            baseline_seconds: BASELINE_SECONDS,
+            settle_seconds: SETTLE_SECONDS,
           }, (msg) => {
             console.log(`[Browser]: ${msg}`);
             emitter.emit('log', msg);
           }, {
-            onRecordStart: () => overlayEmitter.emit('startTest', testRunId),
-            onRecordStop: () => overlayEmitter.emit('stopTest'),
+            onBrowserVersion: (version) => { runConditions.browser = version; },
+            onRecordStart: async (segment) => {
+              segment.temp_start_c = conditions.readTempC();
+              segment.start = new Date().toISOString();
+              startRecording(testRunId, segment.seq);
+            },
+            onRecordStop: async (segment) => {
+              segment.end = new Date().toISOString();
+              segment.temp_end_c = conditions.readTempC();
+              // Saving happens here, between segments, not while measuring
+              segment.samples = await stopRecording();
+              runConditions.segments.push(segment);
+            },
           });
         } catch (err) {
           console.error('Browser test failed:', err);
           emitter.emit('log', `Browser Error: ${err.message}`);
           hasError = true;
         } finally {
-          // Make sure the logger stops saving data, also when the test failed
-          overlayEmitter.emit('stopTest');
+          // Make sure the logger stops recording, also when the test failed
+          await stopRecording().catch(err => console.error('Could not save samples:', err));
           console.log('Stopping logger...');
           emitter.emit('log', 'Stopping logger...');
+          runConditions.end = await conditions.snapshot();
+          await pool.query('UPDATE test_runs SET conditions = $2 WHERE id = $1', [testRunId, runConditions])
+            .catch(err => console.error('Could not save run conditions:', err));
         }
 
         // A sensor that lost its calibration reads 0 mW for everything
@@ -222,14 +257,30 @@ app.get('/api/status/:id', (req, res) => {
   });
 });
 
+// Per segment sample count, average and spread for the given runs, so the
+// client can compute baseline-corrected results without every sample.
+async function segmentStats(runIds) {
+  const result = await pool.query(`
+    SELECT test_run_id, segment, count(*)::int AS n,
+      avg(power_mw) AS avg_mw, stddev_samp(power_mw) AS sd_mw
+    FROM measurements
+    WHERE test_run_id = ANY($1) AND segment IS NOT NULL
+    GROUP BY test_run_id, segment`, [runIds]);
+  const byRun = new Map(runIds.map(id => [id, []]));
+  for (const row of result.rows) byRun.get(row.test_run_id).push(row);
+  return byRun;
+}
+
 app.get('/api/runs', async (req, res) => {
+  const limit = Math.min(parseInt(req.query.limit, 10) || 50, 500);
   try {
     const result = await pool.query(`
       SELECT r.*,
         (SELECT count(*) FROM measurements m WHERE m.test_run_id = r.id)::int AS measurement_count,
         (SELECT max(power_mw) FROM measurements m WHERE m.test_run_id = r.id) AS max_power_mw
-      FROM test_runs r ORDER BY start_time DESC LIMIT 20`);
-    res.json(result.rows);
+      FROM test_runs r ORDER BY start_time DESC LIMIT $1`, [limit]);
+    const stats = await segmentStats(result.rows.map(r => r.id));
+    res.json(result.rows.map(r => ({ ...r, segment_stats: stats.get(r.id) })));
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Internal Server Error' });
@@ -243,12 +294,13 @@ app.get('/api/results/:id', async (req, res) => {
     if (runRes.rows.length === 0) return res.status(404).json({ error: 'Test run not found' });
 
     const measurementsRes = await pool.query(
-      'SELECT * FROM measurements WHERE test_run_id = $1 ORDER BY timestamp ASC',
+      'SELECT * FROM measurements WHERE test_run_id = $1 ORDER BY timestamp ASC, id ASC',
       [id]
     );
+    const stats = await segmentStats([runRes.rows[0].id]);
 
     res.json({
-      run: runRes.rows[0],
+      run: { ...runRes.rows[0], segment_stats: stats.get(runRes.rows[0].id) },
       measurements: measurementsRes.rows
     });
   } catch (err) {
