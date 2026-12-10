@@ -433,6 +433,18 @@ printf '[Journal]\nStorage=volatile\nRuntimeMaxUse=32M\n' \
 sudo systemctl restart systemd-journald
 info "Journal kept in RAM"
 
+# Wifi power save off. With it on, the radio dozes and wakes at random and
+# the baseline jumps between two levels ~450 mW apart (2 s averages varied
+# 170 mW; with power save off 12 mW). Off costs ~270 mW, but constantly,
+# so the baseline subtracts it.
+sudo mkdir -p /etc/NetworkManager/conf.d
+printf '[connection]\nwifi.powersave = 2\n' \
+  | sudo tee /etc/NetworkManager/conf.d/90-analyzer-wifi-powersave.conf >/dev/null
+for dev in $(iw dev 2>/dev/null | awk '$1 == "Interface" {print $2}'); do
+  sudo iw dev "$dev" set power_save off 2>/dev/null || true
+done
+info "Wifi power save off"
+
 # ---------- 10. systemd service ----------
 
 step "Installing power-analyzer service"

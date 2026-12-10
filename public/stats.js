@@ -145,6 +145,7 @@
         if (gov && gov !== 'performance') out.push(`CPU governor is "${gov}" instead of "performance".`);
         const wifi = c.start && c.start.wifi;
         if (wifi && wifi.signal_dbm < -75) out.push(`Weak wifi signal (${wifi.signal_dbm} dBm).`);
+        if (wifi && wifi.power_save === 'on') out.push('Wifi power save is on: the radio dozes and wakes at random, adding noise of a few hundred mW. Run install.sh or: sudo iw dev wlan0 set power_save off');
         return out;
     }
 

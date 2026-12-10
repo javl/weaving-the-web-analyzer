@@ -50,6 +50,16 @@ function readWifi() {
   };
 }
 
+// Wifi power save makes the radio doze and wake at random, which adds
+// ~450 mW jumps to the measurements. install.sh turns it off.
+async function readWifiPowerSave(iface) {
+  for (const iw of ['/usr/sbin/iw', 'iw']) {
+    const out = await run(iw, ['dev', iface, 'get', 'power_save']);
+    if (out) return /:\s*on/i.test(out) ? 'on' : 'off';
+  }
+  return null;
+}
+
 function readCpu() {
   const base = '/sys/devices/system/cpu/cpu0/cpufreq';
   const khz = readFile(`${base}/scaling_cur_freq`);
@@ -138,7 +148,11 @@ async function snapshot() {
     throttled: await readThrottled(),
     cpu: readCpu(),
     load_1m: Math.round(os.loadavg()[0] * 100) / 100,
-    wifi: readWifi(),
+    wifi: await (async () => {
+      const wifi = readWifi();
+      if (wifi) wifi.power_save = await readWifiPowerSave(wifi.interface);
+      return wifi;
+    })(),
   };
 }
 

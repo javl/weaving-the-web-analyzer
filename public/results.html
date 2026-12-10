@@ -387,6 +387,7 @@
                 ['CPU freq (MHz)', ...snap(x => x.cpu && x.cpu.freq_mhz)],
                 ['Load (1 min)', ...snap(x => x.load_1m)],
                 ['Wifi signal (dBm)', ...snap(x => x.wifi && x.wifi.signal_dbm)],
+                ['Wifi power save', ...snap(x => x.wifi && x.wifi.power_save)],
             ];
             document.getElementById('conditionsTable').innerHTML = `
                 <tr><th></th><th>Start</th><th>End</th></tr>
