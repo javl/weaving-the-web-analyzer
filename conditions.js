@@ -66,6 +66,51 @@ try {
     .toString().trim();
 } catch { }
 
+// CPU time counters, to see per segment how busy the CPU was and which
+// processes used it. A jump in a baseline without a CPU jump points at
+// something else (radio, display, USB).
+function cpuTimes() {
+  const stat = readFile('/proc/stat');
+  if (!stat) return null;
+  const cols = stat.split('\n')[0].trim().split(/\s+/).slice(1).map(Number);
+  const idle = cols[3] + (cols[4] || 0); // idle + iowait
+  const total = cols.reduce((a, b) => a + b, 0);
+  const procs = new Map();
+  let pids = [];
+  try { pids = fs.readdirSync('/proc').filter(f => /^\d+$/.test(f)); } catch { }
+  for (const pid of pids) {
+    const raw = readFile(`/proc/${pid}/stat`);
+    if (!raw) continue;
+    // comm is in parentheses and may contain spaces
+    const close = raw.lastIndexOf(')');
+    const comm = raw.slice(raw.indexOf('(') + 1, close);
+    const f = raw.slice(close + 2).split(' ');
+    procs.set(pid, { comm, ticks: Number(f[11]) + Number(f[12]) }); // utime + stime
+  }
+  return { total, idle, procs };
+}
+
+// Busy % over the interval (of all cores together, 100 = all cores busy) and
+// the processes that used most of it
+function cpuUsage(before, after, top = 3) {
+  if (!before || !after) return null;
+  const total = after.total - before.total;
+  if (total <= 0) return null;
+  const byComm = new Map();
+  for (const [pid, p] of after.procs) {
+    const prev = before.procs.get(pid);
+    // Kernel workers rename themselves after their current job
+    const ticks = p.ticks - (prev ? prev.ticks : 0);
+    const comm = p.comm.startsWith('kworker') ? 'kworker' : p.comm;
+    if (ticks > 0) byComm.set(comm, (byComm.get(comm) || 0) + ticks);
+  }
+  const pct = (ticks) => Math.round(ticks / total * 1000) / 10;
+  return {
+    busy_pct: pct(total - (after.idle - before.idle)),
+    top: [...byComm].sort((a, b) => b[1] - a[1]).slice(0, top).map(([comm, ticks]) => ({ comm, pct: pct(ticks) })),
+  };
+}
+
 async function snapshot() {
   return {
     time: new Date().toISOString(),
@@ -77,4 +122,4 @@ async function snapshot() {
   };
 }
 
-module.exports = { readTempC, snapshot, appCommit };
+module.exports = { readTempC, snapshot, appCommit, cpuTimes, cpuUsage };

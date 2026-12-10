@@ -386,7 +386,7 @@ sudo rm -f /etc/cron.d/e2scrub_all
 # that may fall inside a measurement.
 reschedule_timer() { # unit, time
   sudo mkdir -p "/etc/systemd/system/$1.d"
-  printf '[Timer]\nOnCalendar=\nOnCalendar=*-*-* %s\nOnBootSec=\nOnUnitActiveSec=\nRandomizedDelaySec=0\n' "$2" \
+  printf '[Timer]\n# An empty On* setting clears all triggers, so it has to come first\nOnCalendar=\nOnCalendar=*-*-* %s\nRandomizedDelaySec=0\n' "$2" \
     | sudo tee "/etc/systemd/system/$1.d/90-analyzer.conf" >/dev/null
   info "$1 runs at $2"
 }

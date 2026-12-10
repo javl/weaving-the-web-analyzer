@@ -145,12 +145,15 @@ app.post('/api/start', async (req, res) => {
             onBrowserVersion: (version) => { runConditions.browser = version; },
             onRecordStart: async (segment) => {
               segment.temp_start_c = conditions.readTempC();
+              segment.cpuBefore = conditions.cpuTimes();
               segment.start = new Date().toISOString();
               startRecording(testRunId, segment.seq);
             },
             onRecordStop: async (segment) => {
               segment.end = new Date().toISOString();
               segment.temp_end_c = conditions.readTempC();
+              segment.cpu = conditions.cpuUsage(segment.cpuBefore, conditions.cpuTimes());
+              delete segment.cpuBefore;
               // Saving happens here, between segments, not while measuring
               segment.samples = await stopRecording();
               runConditions.segments.push(segment);
